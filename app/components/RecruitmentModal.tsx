@@ -90,7 +90,7 @@ export default function RecruitmentModal() {
             </div>
             <div>
               <span>입학 시기</span>
-              <strong>2026학년도 2학기 · 2027학년도 1학기</strong>
+              <strong>2027학년도 1학기</strong>
             </div>
           </div>
 
