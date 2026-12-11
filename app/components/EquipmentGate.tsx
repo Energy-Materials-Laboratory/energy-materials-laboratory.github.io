@@ -74,8 +74,12 @@ export default function EquipmentGate({ children }: { children: ReactNode }) {
             <p className="equipment-gate-title">Lab access</p>
             <input
               ref={inputRef}
-              type="password"
+              type="text"
+              inputMode="numeric"
+              name="lab-code"
               autoComplete="off"
+              data-1p-ignore
+              data-lpignore="true"
               value={code}
               onChange={(e) => { setCode(e.target.value); setError(false); }}
               placeholder="Code"
