@@ -1,0 +1,2025 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>EML 실험실 장비 예약 및 현황판</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .eq-group { cursor: pointer; transition: filter 0.14s ease; }
+    .eq-group:hover { filter: brightness(0.96); }
+    .eq-group.is-editing { cursor: move; }
+    .eq-group.is-selected .eq-rect {
+      stroke: #2563eb !important;
+      stroke-width: 4px !important;
+      filter: drop-shadow(0 4px 10px rgba(37, 99, 235, 0.28));
+    }
+    .resize-handle { cursor: nwse-resize; }
+    .eq-rect { transition: fill 0.18s ease, stroke 0.18s ease; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details[open] .chevron-icon { transform: rotate(180deg); }
+    .chevron-icon { transition: transform 0.2s ease; }
+    .hatch-bg {
+      background-image: repeating-linear-gradient(45deg, #e2e8f0, #e2e8f0 5px, #cbd5e1 5px, #cbd5e1 9px);
+    }
+    .qr-svg-wrap svg { width: 100%; height: auto; display: block; }
+    @media print {
+      body * { visibility: hidden; }
+      #qr-print-area, #qr-print-area * { visibility: visible; }
+      #qr-print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 12px; background: #ffffff; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- ===================================================================== -->
+  <!-- DESKTOP SHELL (PC 평면도 · 타임라인 · 배치 편집)                          -->
+  <!-- ===================================================================== -->
+  <div id="desktop-shell" class="max-w-7xl mx-auto px-3 sm:px-5 py-4 sm:py-6 flex flex-col gap-4">
+    <!-- Top Header -->
+    <header class="bg-white rounded-2xl border border-slate-200 px-4 sm:px-6 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-sm tracking-tight shrink-0">
+          EML
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Energy Materials Lab 장비 현황판</h1>
+            <span id="mode-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">미리보기 모드</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            현재 시각: <span id="live-clock" class="font-medium text-slate-700 tabular-nums">--:--:--</span>
+            <span class="mx-1.5 text-slate-300">|</span>
+            <span>종료 시간 경과 시 자동 사용가능 전환</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1.5 rounded-lg font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>가능 <strong id="cnt-ok" class="tabular-nums">0</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs bg-red-50 text-red-800 border border-red-200 px-2.5 py-1.5 rounded-lg font-medium">
+          <span class="w-2 h-2 rounded-full bg-red-500"></span>
+          <span>사용중 <strong id="cnt-busy" class="tabular-nums">0</strong></span>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg font-medium">
+          <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>점검 <strong id="cnt-err" class="tabular-nums">0</strong></span>
+        </div>
+        <button type="button" id="btn-preview-mobile" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition">
+          모바일 UI 보기
+        </button>
+        <button type="button" id="btn-open-qr" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-800 border border-slate-300 hover:bg-slate-200 transition">
+          QR 코드
+        </button>
+        <button type="button" id="btn-toggle-edit" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition">
+          배치 편집
+        </button>
+        <button type="button" id="btn-refresh" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 active:scale-95 transition">
+          새로고침
+        </button>
+      </div>
+    </header>
+
+    <!-- Edit Mode Toolbar -->
+    <div id="edit-toolbar" class="hidden bg-amber-50 border border-amber-300 rounded-2xl px-4 py-3 flex-wrap items-center justify-between gap-3 shadow-xs">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500 text-white">배치 편집 모드</span>
+        <span class="text-xs text-amber-950 font-medium">장비를 드래그해 이동하고, 우측 하단 파란 모서리를 끌어 크기를 조절하세요.</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" id="btn-add-eq" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-amber-400 text-amber-900 hover:bg-amber-100 transition">+ 장비 추가</button>
+        <button type="button" id="btn-cancel-edit" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">취소</button>
+        <button type="button" id="btn-save-layout" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">배치 저장</button>
+      </div>
+    </div>
+
+    <!-- Main Desktop Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 shadow-sm flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1" role="tablist" aria-label="보기 전환">
+            <button type="button" id="btn-view-map" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg transition bg-white text-slate-900 shadow-sm">실험실 평면도</button>
+            <button type="button" id="btn-view-list" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900">장비 목록(모바일)</button>
+            <button type="button" id="btn-view-timeline" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg transition text-slate-600 hover:text-slate-900">전체 타임라인(시간표)</button>
+          </div>
+          <div class="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-500"></span>사용 가능</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-red-100 border border-red-500"></span>사용 중</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-blue-100 border border-blue-500"></span>예약됨</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-200 border border-slate-500"></span>점검·고장</span>
+          </div>
+        </div>
+
+        <!-- VIEW 1: Floorplan -->
+        <div id="view-map" class="w-full overflow-x-auto rounded-xl bg-slate-50 border border-slate-200 p-2 sm:p-3">
+          <svg id="lab-svg" viewBox="0 0 1120 620" class="w-full h-auto block select-none touch-none" role="img" aria-label="Energy Materials Lab 평면도">
+            <defs>
+              <pattern id="diag-hatch" width="10" height="10" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+                <rect width="10" height="10" fill="#e2e8f0" />
+                <line x1="0" y1="0" x2="0" y2="10" stroke="#cbd5e1" stroke-width="3" />
+              </pattern>
+              <pattern id="edit-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.2" fill="#cbd5e1" />
+              </pattern>
+            </defs>
+            <rect id="edit-grid-bg" x="0" y="0" width="1120" height="620" fill="url(#edit-grid)" class="hidden" />
+            <rect x="148" y="64" width="446" height="98" rx="6" fill="#145878" stroke="#0c3b52" stroke-width="2" />
+            <text x="562" y="148" text-anchor="middle" fill="#e0f2fe" font-size="16" font-weight="600">책상</text>
+            <rect x="626" y="60" width="186" height="134" rx="6" fill="#145878" stroke="#0c3b52" stroke-width="2" />
+            <text x="798" y="178" text-anchor="end" fill="#e0f2fe" font-size="17" font-weight="600">Fume hood</text>
+            <rect x="148" y="254" width="632" height="94" rx="4" fill="#145878" stroke="#0c3b52" stroke-width="2" />
+            <text x="762" y="336" text-anchor="end" fill="#e0f2fe" font-size="17" font-weight="600">책상</text>
+            <rect x="148" y="348" width="632" height="94" rx="4" fill="#145878" stroke="#0c3b52" stroke-width="2" />
+            <text x="762" y="430" text-anchor="end" fill="#e0f2fe" font-size="17" font-weight="600">책상</text>
+            <g id="equipment-layer"></g>
+          </svg>
+        </div>
+
+        <!-- VIEW 2: Desktop List -->
+        <div id="view-list" class="hidden flex-col gap-3">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" data-filter="all" class="list-filter-btn text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-900 text-white transition">전체</button>
+            <button type="button" data-filter="ok" class="list-filter-btn text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition">사용 가능만</button>
+            <button type="button" data-filter="busy" class="list-filter-btn text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition">사용 중만</button>
+            <button type="button" data-filter="err" class="list-filter-btn text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 transition">점검·고장</button>
+          </div>
+          <div id="mobile-list-body" class="flex flex-col gap-3"></div>
+        </div>
+
+        <!-- VIEW 3: Grouped 24-Hour Timeline -->
+        <div id="view-timeline" class="hidden flex-col gap-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-tl-prev" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">‹ 이전</button>
+              <button type="button" id="btn-tl-today" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 text-white transition">오늘</button>
+              <button type="button" id="btn-tl-tomorrow" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">내일</button>
+              <button type="button" id="btn-tl-next" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">다음 ›</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="tl-date-label" class="text-xs font-bold text-slate-800 tabular-nums"></span>
+              <span class="text-[11px] text-slate-400">행 클릭 시 우측에서 바로 예약</span>
+            </div>
+          </div>
+
+          <div class="w-full overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <div class="min-w-[600px]">
+              <div class="grid grid-cols-[152px_1fr] border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-500">
+                <div class="px-3 py-2 border-r border-slate-200">장비 (종류별 묶음)</div>
+                <div class="relative h-8">
+                  <span class="absolute left-[0%] top-1.5 pl-1">00</span>
+                  <span class="absolute left-[12.5%] top-1.5 -translate-x-1/2">03</span>
+                  <span class="absolute left-[25%] top-1.5 -translate-x-1/2">06</span>
+                  <span class="absolute left-[37.5%] top-1.5 -translate-x-1/2">09</span>
+                  <span class="absolute left-[50%] top-1.5 -translate-x-1/2">12</span>
+                  <span class="absolute left-[62.5%] top-1.5 -translate-x-1/2">15</span>
+                  <span class="absolute left-[75%] top-1.5 -translate-x-1/2">18</span>
+                  <span class="absolute left-[87.5%] top-1.5 -translate-x-1/2">21</span>
+                  <span class="absolute right-1 top-1.5">24</span>
+                </div>
+              </div>
+              <div id="timeline-body" class="divide-y divide-slate-100"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Summary Strip -->
+        <div class="flex flex-col gap-2 pt-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-600">현재 사용 중 / 점검 중인 장비 요약</span>
+            <span id="last-sync-text" class="text-[11px] text-slate-400"></span>
+          </div>
+          <div id="active-summary-strip" class="flex flex-wrap gap-2"></div>
+        </div>
+      </section>
+
+      <!-- Right Detail & Action Panel -->
+      <aside id="detail-panel-anchor" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+        <div id="normal-side-panel" class="flex flex-col gap-4">
+          <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <div class="text-[11px] font-medium text-slate-400 uppercase tracking-wider" id="panel-eq-zone">선택된 장비</div>
+              <h3 class="text-lg font-bold text-slate-900 leading-snug" id="panel-eq-name">-</h3>
+            </div>
+            <span id="panel-eq-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full shrink-0">사용 가능</span>
+          </div>
+
+          <div id="panel-status-box" class="rounded-xl p-3 text-xs flex flex-col gap-1.5"></div>
+
+          <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl" role="tablist">
+            <button type="button" data-tab="reserve" class="tab-btn text-xs font-semibold py-2 rounded-lg transition bg-white text-slate-900 shadow-sm">예약·현황</button>
+            <button type="button" data-tab="issue" class="tab-btn text-xs font-semibold py-2 rounded-lg transition text-slate-600 hover:text-slate-900">고장·점검</button>
+            <button type="button" data-tab="sop" class="tab-btn text-xs font-semibold py-2 rounded-lg transition text-slate-600 hover:text-slate-900">SOP 문서</button>
+          </div>
+
+          <!-- Tab 1: Reservation -->
+          <div id="tab-reserve" class="flex flex-col gap-3">
+            <details id="booking-toggle" class="rounded-xl border border-slate-200 bg-slate-50/70 p-3" open>
+              <summary class="cursor-pointer flex items-center justify-between text-xs font-bold text-slate-800 py-0.5">
+                <span>새 예약 등록하기 (토글)</span>
+                <svg class="chevron-icon w-4 h-4 text-slate-500" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                </svg>
+              </summary>
+
+              <form id="booking-form" class="mt-3 flex flex-col gap-2.5">
+                <div>
+                  <label for="in-user" class="block text-[11px] font-medium text-slate-600 mb-1">사용자</label>
+                  <input id="in-user" type="text" required placeholder="이름 입력 (예: 김OO)" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div>
+                  <label for="in-start" class="block text-[11px] font-medium text-slate-600 mb-1">시작 시간</label>
+                  <input id="in-start" type="datetime-local" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label for="in-duration" class="text-[11px] font-medium text-slate-600">진행 시간 (시간 단위)</label>
+                    <span class="text-[11px] text-slate-400">종료 시간 자동 계산</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 mb-2">
+                    <button type="button" data-dur="1" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">1시간</button>
+                    <button type="button" data-dur="2" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">2시간</button>
+                    <button type="button" data-dur="3" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">3시간</button>
+                    <button type="button" data-dur="6" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">6시간</button>
+                    <button type="button" data-dur="12" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">12시간</button>
+                    <button type="button" data-dur="24" class="dur-chip text-[11px] px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-100 font-medium">24시간</button>
+                    <button type="button" id="btn-desk-overnight" class="text-[11px] px-2.5 py-1 rounded-md border border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 font-semibold">밤샘 (내일 09시)</button>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <input id="in-duration" type="number" min="0.5" step="0.5" value="2" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="진행 시간">
+                    <input id="in-end" type="datetime-local" required class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="종료 시간">
+                  </div>
+                </div>
+
+                <div>
+                  <label for="in-memo" class="block text-[11px] font-medium text-slate-600 mb-1">메모 (가스·온도·조건)</label>
+                  <input id="in-memo" type="text" placeholder="예: O₂ gas, 500°C" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+
+                <button type="submit" id="btn-submit-booking" class="w-full mt-1 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 active:scale-[0.99] transition disabled:opacity-50">
+                  예약 등록하기
+                </button>
+              </form>
+            </details>
+
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-700">현재 및 예정된 예약</span>
+                <span id="res-count-label" class="text-[11px] text-slate-400">0건</span>
+              </div>
+              <div id="res-list" class="flex flex-col gap-2"></div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Maintenance -->
+          <div id="tab-issue" class="hidden flex-col gap-3">
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col gap-2.5">
+              <div class="text-xs font-bold text-slate-800">장비 사용 불가(고장·점검) 상태 설정</div>
+              <p class="text-[11px] text-slate-500 leading-relaxed">사용 불가로 전환하면 평면도와 타임라인에 점검 표시가 뜨며 신규 예약이 차단됩니다.</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="btn-state-normal" class="py-2 rounded-lg text-xs font-semibold border transition">정상 운영</button>
+                <button type="button" id="btn-state-broken" class="py-2 rounded-lg text-xs font-semibold border transition">사용 불가 (고장·점검)</button>
+              </div>
+              <div>
+                <label for="in-issue-reporter" class="block text-[11px] font-medium text-slate-600 mb-1">작성자</label>
+                <input id="in-issue-reporter" type="text" placeholder="이름 입력" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+              </div>
+              <div>
+                <label for="in-issue-reason" class="block text-[11px] font-medium text-slate-600 mb-1">고장·점검 내용</label>
+                <textarea id="in-issue-reason" rows="3" placeholder="예: 진공 펌프 이상 소음, A/S 접수 완료" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+              </div>
+              <button type="button" id="btn-save-issue" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">상태 저장하기</button>
+            </div>
+          </div>
+
+          <!-- Tab 3: SOP -->
+          <div id="tab-sop" class="hidden flex-col gap-3">
+            <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 flex flex-col gap-2.5">
+              <div class="text-xs font-bold text-slate-800">장비 SOP 및 매뉴얼 문서</div>
+              <div id="sop-content" class="text-xs text-slate-600 leading-relaxed whitespace-pre-line"></div>
+              <a id="sop-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition">SOP 문서 열기 ↗</a>
+              <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-200">구글 시트의 <strong>SOP문서</strong> 탭에 링크나 주의사항을 입력하면 이 화면에 자동 반영됩니다.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- EDIT MODE SIDE PANEL -->
+        <div id="edit-side-panel" class="hidden flex-col gap-3.5">
+          <div class="border-b border-slate-100 pb-3">
+            <div class="text-[11px] font-semibold text-amber-600 uppercase tracking-wider">장비 속성 편집</div>
+            <h3 class="text-base font-bold text-slate-900 mt-0.5" id="edit-panel-heading">선택된 장비 수정</h3>
+          </div>
+          <div class="flex flex-col gap-2.5">
+            <div>
+              <label for="ed-name" class="block text-[11px] font-medium text-slate-600 mb-1">장비 이름</label>
+              <input id="ed-name" type="text" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label for="ed-category" class="block text-[11px] font-medium text-slate-600 mb-1">종류 (타임라인·모바일 묶음)</label>
+              <select id="ed-category" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="Tube Furnace">Tube Furnace</option>
+                <option value="Box Furnace">Box Furnace</option>
+                <option value="Vacuum Oven">Vacuum Oven</option>
+                <option value="Glovebox">Glovebox</option>
+                <option value="기타 장비">기타 장비</option>
+              </select>
+            </div>
+            <div>
+              <label for="ed-zone" class="block text-[11px] font-medium text-slate-600 mb-1">구역 메모</label>
+              <input id="ed-zone" type="text" placeholder="예: 상단 책상, 하단 우측" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div><label for="ed-x" class="block text-[11px] font-medium text-slate-500 mb-1">가로 위치 (X)</label><input id="ed-x" type="number" step="4" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums"></div>
+              <div><label for="ed-y" class="block text-[11px] font-medium text-slate-500 mb-1">세로 위치 (Y)</label><input id="ed-y" type="number" step="4" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums"></div>
+              <div><label for="ed-w" class="block text-[11px] font-medium text-slate-500 mb-1">너비 (W)</label><input id="ed-w" type="number" min="60" max="420" step="4" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums"></div>
+              <div><label for="ed-h" class="block text-[11px] font-medium text-slate-500 mb-1">높이 (H)</label><input id="ed-h" type="number" min="54" max="260" step="4" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs tabular-nums"></div>
+            </div>
+          </div>
+          <div class="pt-3 border-t border-slate-100 flex flex-col gap-2">
+            <button type="button" id="btn-ask-delete" class="w-full py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 transition">이 장비 삭제하기</button>
+            <div id="delete-confirm-box" class="hidden rounded-xl bg-red-50 border border-red-300 p-2.5 flex flex-col gap-2">
+              <div class="text-[11px] font-semibold text-red-900">도면에서 이 장비를 제거할까요? (기존 예약 기록은 시트에 유지됩니다)</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" id="btn-confirm-delete" class="py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700">삭제 확인</button>
+                <button type="button" id="btn-cancel-delete" class="py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">취소</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MOBILE SHELL (안 A: QR 3초 퀵 체크인 터치 특화 UI)                      -->
+  <!-- ===================================================================== -->
+  <div id="mobile-shell" class="hidden max-w-md mx-auto min-h-screen bg-slate-50 flex-col pb-24 sm:my-4 sm:min-h-0 sm:rounded-3xl sm:border sm:border-slate-300 sm:shadow-xl sm:overflow-hidden">
+    <!-- Mobile Screen 1: Single Equipment Quick Check-in (Default on QR scan) -->
+    <div id="mob-screen-checkin" class="flex flex-col flex-1">
+      <!-- Sticky Top Nav -->
+      <div class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3.5 py-3 flex items-center justify-between gap-2">
+        <button type="button" id="btn-mob-back" class="text-xs font-bold text-slate-700 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-95 transition">
+          ← 전체 장비
+        </button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btn-mob-sop" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">SOP</button>
+          <button type="button" id="btn-mob-issue" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">고장·점검</button>
+          <button type="button" id="btn-mob-to-pc" class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 text-white">PC 화면</button>
+        </div>
+      </div>
+
+      <div class="p-4 flex flex-col gap-4">
+        <!-- Big Status Hero Card -->
+        <div id="mob-hero-card" class="rounded-2xl p-4 border shadow-xs flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="mob-eq-cat" class="text-xs font-semibold opacity-80">Tube Furnace · 우측 상단</span>
+            <span id="mob-eq-pill" class="text-xs font-bold px-2.5 py-1 rounded-full">사용 가능</span>
+          </div>
+          <h2 id="mob-eq-name" class="text-xl font-bold tracking-tight leading-snug">Tube furnace 5호기</h2>
+          <div id="mob-eq-status-line" class="text-sm font-semibold mt-1">지금 바로 사용할 수 있습니다</div>
+          <div id="mob-eq-memo-line" class="text-xs opacity-85"></div>
+        </div>
+
+        <!-- Inline Quick Form (Always fast 3-tap) -->
+        <div id="mob-form-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col gap-4">
+          <!-- Name (Auto-remembered) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="mob-in-user" class="text-xs font-bold text-slate-700">사용자 (자동 기억)</label>
+              <span id="mob-saved-hint" class="text-[11px] text-emerald-600 font-medium hidden">저장된 이름 적용됨</span>
+            </div>
+            <input id="mob-in-user" type="text" placeholder="이름 입력 (한 번만 입력하면 자동 기억)" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-base font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+
+          <!-- Start Mode Pills -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-700">시작 시점</span>
+              <button type="button" id="btn-mob-custom-time" class="text-[11px] font-semibold text-blue-600 underline">직접 시간 입력</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btn-mob-start-now" class="py-2.5 px-3 rounded-xl text-xs font-bold border-2 border-blue-600 bg-blue-50 text-blue-900 transition">지금 바로 시작</button>
+              <button type="button" id="btn-mob-start-after" class="py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition">현재 종료 직후 이어서</button>
+            </div>
+            <div id="mob-custom-time-box" class="hidden mt-2.5 grid grid-cols-1 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+              <div>
+                <label for="mob-in-start" class="block text-[11px] font-medium text-slate-500 mb-1">시작 일시</label>
+                <input id="mob-in-start" type="datetime-local" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              </div>
+              <div>
+                <label for="mob-in-end" class="block text-[11px] font-medium text-slate-500 mb-1">종료 일시</label>
+                <input id="mob-in-end" type="datetime-local" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              </div>
+            </div>
+          </div>
+
+          <!-- Duration Big Buttons including 밤샘 (내일 09시) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-700">얼마나 쓰시나요?</span>
+              <span id="mob-time-preview" class="text-xs font-bold text-blue-700 tabular-nums"></span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-mdur="1" class="mob-dur-btn py-3 rounded-xl text-sm font-bold border border-slate-200 bg-slate-50 text-slate-800 active:scale-95 transition">1시간</button>
+              <button type="button" data-mdur="2" class="mob-dur-btn py-3 rounded-xl text-sm font-bold border-2 border-blue-600 bg-blue-50 text-blue-900 active:scale-95 transition">2시간</button>
+              <button type="button" data-mdur="3" class="mob-dur-btn py-3 rounded-xl text-sm font-bold border border-slate-200 bg-slate-50 text-slate-800 active:scale-95 transition">3시간</button>
+              <button type="button" data-mdur="6" class="mob-dur-btn py-3 rounded-xl text-sm font-bold border border-slate-200 bg-slate-50 text-slate-800 active:scale-95 transition">6시간</button>
+              <button type="button" data-mdur="12" class="mob-dur-btn py-3 rounded-xl text-sm font-bold border border-slate-200 bg-slate-50 text-slate-800 active:scale-95 transition">12시간</button>
+              <button type="button" data-mdur="overnight" class="mob-dur-btn py-3 rounded-xl text-xs font-bold border border-indigo-300 bg-indigo-50 text-indigo-900 active:scale-95 transition leading-tight">밤샘<br><span class="text-[10px] font-medium">내일 09시</span></button>
+            </div>
+          </div>
+
+          <!-- Gas / Condition One-Tap Chips -->
+          <div>
+            <label for="mob-in-memo" class="block text-xs font-bold text-slate-700 mb-1.5">가스 · 조건 메모 (원탭 추가)</label>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" data-tag="O₂ gas" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">O₂ gas</button>
+              <button type="button" data-tag="Ar" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">Ar</button>
+              <button type="button" data-tag="N₂" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">N₂</button>
+              <button type="button" data-tag="Air" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">Air</button>
+              <button type="button" data-tag="진공" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">진공</button>
+              <button type="button" data-tag="500°C" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">500°C</button>
+              <button type="button" data-tag="800°C" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">800°C</button>
+              <button type="button" data-tag="코인셀" class="mob-tag-chip text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 active:scale-95">코인셀</button>
+            </div>
+            <input id="mob-in-memo" type="text" placeholder="직접 입력 또는 위 버튼 탭" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+        </div>
+
+        <!-- Upcoming Reservations on this Equipment -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">이 장비의 예약 현황</span>
+            <span id="mob-res-count" class="text-xs text-slate-400">0건</span>
+          </div>
+          <div id="mob-res-list" class="flex flex-col gap-2"></div>
+        </div>
+      </div>
+
+      <!-- Sticky Bottom Thumb Action Bar -->
+      <div id="mob-sticky-bar" class="fixed bottom-0 left-0 right-0 sm:sticky z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-3 shadow-lg">
+        <div class="max-w-md mx-auto flex gap-2" id="mob-cta-wrap">
+          <button type="button" id="btn-mob-primary-cta" class="w-full py-3.5 rounded-2xl bg-blue-600 text-white text-base font-bold shadow-sm hover:bg-blue-700 active:scale-[0.98] transition disabled:opacity-50">
+            지금 사용 시작
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Screen 2: All Equipment Directory -->
+    <div id="mob-screen-home" class="hidden flex-col flex-1">
+      <div class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-slate-900 text-white text-[11px] font-bold flex items-center justify-center">EML</span>
+          <span class="text-sm font-bold text-slate-900">전체 장비 현황</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="btn-mob-home-refresh" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">새로고침</button>
+          <button type="button" id="btn-mob-home-to-pc" class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 text-white">PC 화면</button>
+        </div>
+      </div>
+
+      <div class="p-4 flex flex-col gap-3">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 py-2">
+            <div class="text-[11px] text-emerald-700 font-medium">사용 가능</div>
+            <div id="mob-cnt-ok" class="text-lg font-bold text-emerald-900 tabular-nums">0</div>
+          </div>
+          <div class="rounded-xl bg-red-50 border border-red-200 py-2">
+            <div class="text-[11px] text-red-700 font-medium">사용 중</div>
+            <div id="mob-cnt-busy" class="text-lg font-bold text-red-900 tabular-nums">0</div>
+          </div>
+          <div class="rounded-xl bg-slate-100 border border-slate-300 py-2">
+            <div class="text-[11px] text-slate-600 font-medium">고장·점검</div>
+            <div id="mob-cnt-err" class="text-lg font-bold text-slate-900 tabular-nums">0</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <button type="button" data-mfilter="all" class="mob-filter-btn shrink-0 text-xs font-bold px-3.5 py-2 rounded-full bg-slate-900 text-white">전체</button>
+          <button type="button" data-mfilter="ok" class="mob-filter-btn shrink-0 text-xs font-bold px-3.5 py-2 rounded-full bg-white border border-slate-200 text-slate-700">사용 가능만</button>
+          <button type="button" data-mfilter="busy" class="mob-filter-btn shrink-0 text-xs font-bold px-3.5 py-2 rounded-full bg-white border border-slate-200 text-slate-700">사용 중만</button>
+          <button type="button" data-mfilter="err" class="mob-filter-btn shrink-0 text-xs font-bold px-3.5 py-2 rounded-full bg-white border border-slate-200 text-slate-700">점검·고장</button>
+        </div>
+
+        <div id="mob-home-list" class="flex flex-col gap-3"></div>
+      </div>
+    </div>
+
+    <!-- Mobile Sub-Modal: Issue / SOP Quick Drawer -->
+    <div id="mob-drawer" class="hidden fixed inset-0 z-50 bg-slate-900/50 items-end justify-center p-0 sm:p-4">
+      <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 flex flex-col gap-3 shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <h3 id="mob-drawer-title" class="text-base font-bold text-slate-900">고장·점검 설정</h3>
+          <button type="button" id="btn-close-mob-drawer" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700">닫기</button>
+        </div>
+
+        <!-- Drawer Body: Issue -->
+        <div id="mob-drawer-issue" class="hidden flex-col gap-3">
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-mob-norm" class="py-2.5 rounded-xl text-xs font-bold border transition">정상 운영</button>
+            <button type="button" id="btn-mob-brk" class="py-2.5 rounded-xl text-xs font-bold border transition">사용 불가 (고장·점검)</button>
+          </div>
+          <input id="mob-ed-reporter" type="text" placeholder="작성자 이름" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+          <textarea id="mob-ed-reason" rows="3" placeholder="고장·점검 사유 (예: 진공 펌프 이상)" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"></textarea>
+          <button type="button" id="btn-mob-save-issue" class="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-bold">상태 저장하기</button>
+        </div>
+
+        <!-- Drawer Body: SOP -->
+        <div id="mob-drawer-sop" class="hidden flex-col gap-3">
+          <div id="mob-sop-text" class="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 rounded-xl p-3.5 border border-slate-200"></div>
+          <a id="mob-sop-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden w-full py-3 rounded-xl bg-blue-600 text-white text-sm font-bold text-center">SOP 문서 열기 ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Code Sticker Modal -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto items-start justify-center">
+    <div class="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full mx-auto my-4 p-4 sm:p-6 shadow-xl flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-900">QR 코드 접속 & 장비별 스티커 인쇄</h2>
+          <p class="text-xs text-slate-500 mt-0.5">각 장비 앞에 QR 스티커를 붙여두면 폰으로 찍자마자 해당 장비의 3초 퀵 체크인 화면이 바로 열립니다.</p>
+        </div>
+        <button type="button" id="btn-close-qr" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">닫기</button>
+      </div>
+
+      <div class="rounded-xl bg-blue-50 border border-blue-200 p-3 flex flex-col gap-2">
+        <label for="qr-base-url" class="text-xs font-bold text-blue-950">모바일 접속용 웹 주소 (Netlify Drop / GitHub Pages 주소 입력)</label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input id="qr-base-url" type="url" placeholder="예: https://eml-lab.netlify.app/" class="flex-1 rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <button type="button" id="btn-regen-qr" class="text-xs font-semibold px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 shrink-0">QR 생성</button>
+          <button type="button" id="btn-print-qr" class="text-xs font-semibold px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 shrink-0">스티커 인쇄</button>
+        </div>
+        <p class="text-[11px] text-blue-800">
+          PC 폴더(<code class="bg-blue-100 px-1 rounded">file://</code>) 주소는 스마트폰에서 열리지 않습니다. <code class="bg-blue-100 px-1 rounded">app.netlify.com/drop</code>에 <code class="bg-blue-100 px-1 rounded">index.html</code>을 올려 발급된 <code class="bg-blue-100 px-1 rounded">https://</code> 주소를 입력해 주세요.
+        </p>
+      </div>
+
+      <div id="qr-print-area" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg transition-all duration-200 opacity-0 pointer-events-none whitespace-nowrap"></div>
+
+  <script>
+    // =========================================================================
+    // 1. Config & State
+    // =========================================================================
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzbzMnMdwEu8eLcnNH8yptuFWY0o2TTyJPjU8cbICc2NGoVba3ClZdShUyeP7lydWZa/exec';
+
+    const DEFAULT_LAYOUT = [
+      { id: 'planetary_mill', name: 'planetary 볼밀', category: '기타 장비', zone: '좌측 상단', x: 52, y: 74, w: 88, h: 86 },
+      { id: 'box_furnace_2', name: 'Box furnace 2', category: 'Box Furnace', zone: '상단 책상', x: 156, y: 74, w: 88, h: 86 },
+      { id: 'small_vac_oven', name: 'Small Vacuum oven', category: 'Vacuum Oven', zone: '상단 책상', x: 256, y: 74, w: 88, h: 86 },
+      { id: 'box_furnace_1', name: 'Box furnace 1', category: 'Box Furnace', zone: '상단 책상', x: 356, y: 74, w: 88, h: 86 },
+      { id: 'casting_vac_oven', name: 'Vacuum Oven For casting', category: 'Vacuum Oven', zone: '상단 책상', x: 456, y: 18, w: 88, h: 86 },
+      { id: 'big_vac_oven', name: 'Big Vacuum oven', category: 'Vacuum Oven', zone: '상단 책상', x: 456, y: 112, w: 88, h: 86 },
+      { id: 'tube_furnace_5', name: 'Tube furnace 5호기', category: 'Tube Furnace', zone: '우측 상단', x: 844, y: 74, w: 254, h: 86 },
+      { id: 'tube_furnace_2', name: 'Tube furnace 2호기', category: 'Tube Furnace', zone: '우측 중단', x: 844, y: 254, w: 114, h: 86 },
+      { id: 'tube_furnace_3', name: 'Tube furnace 3호기', category: 'Tube Furnace', zone: '우측 중단', x: 984, y: 254, w: 114, h: 86 },
+      { id: 'tube_furnace_yoon', name: 'Tube furnace 윤대호 교수님', category: 'Tube Furnace', zone: '우측 하단', x: 844, y: 382, w: 254, h: 86 },
+      { id: 'glovebox_koryo', name: 'Glovebox 고려기연', category: 'Glovebox', zone: '하단 좌측', x: 148, y: 516, w: 264, h: 86 },
+      { id: 'glovebox_mbraun', name: 'Glovebox Mbraun', category: 'Glovebox', zone: '하단 중앙', x: 484, y: 516, w: 264, h: 86 },
+      { id: 'glovebox_oven_chamber', name: '글로브박스 오븐 챔버', category: 'Vacuum Oven', zone: '하단 우측', x: 766, y: 516, w: 174, h: 86 }
+    ];
+
+    const CATEGORY_ORDER = ['Tube Furnace', 'Box Furnace', 'Vacuum Oven', 'Glovebox', '기타 장비'];
+
+    let apiConnected = false;
+    let appState = { layout: DEFAULT_LAYOUT.map(x => ({ ...x })), equipment: {}, reservations: [], sops: {} };
+    let selectedEqId = 'tube_furnace_5';
+
+    // Shell Mode: Mobile vs Desktop
+    let forceMobilePreview = false;
+    let mobileScreen = 'home'; // 'checkin' | 'home'
+    let mobFilter = 'all';
+    let mobStartMode = 'now'; // 'now' | 'after' | 'custom'
+    let mobDurMode = '2';     // '1'|'2'|'3'|'6'|'12'|'overnight'
+    let mobDraftBroken = false;
+
+    // Desktop View State
+    let currentView = 'map';
+    let listFilter = 'all';
+    let timelineDayOffset = 0;
+    let currentTab = 'reserve';
+    let draftBroken = false;
+    let editMode = false;
+    let draftLayout = [];
+    let dragAction = null;
+
+    function isMobileUI() {
+      return forceMobilePreview || window.innerWidth < 768;
+    }
+
+    function activeLayout() {
+      return editMode ? draftLayout : appState.layout;
+    }
+
+    // =========================================================================
+    // 2. LocalStorage (Remember User Name Safely) & Time Helpers
+    // =========================================================================
+    function getSavedUserName() {
+      try { return localStorage.getItem('eml_saved_user') || ''; } catch (e) { return ''; }
+    }
+    function setSavedUserName(name) {
+      try { if (name) localStorage.setItem('eml_saved_user', name.trim()); } catch (e) {}
+    }
+
+    function toLocalInputValue(date) {
+      const d = new Date(date);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function fmtShortTime(iso) {
+      const d = new Date(iso);
+      const pad = n => String(n).padStart(2, '0');
+      const now = new Date();
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      return sameDay
+        ? `${pad(d.getHours())}:${pad(d.getMinutes())}`
+        : `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function fmtClock(date) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    /** 밤샘 (내일 오전 09:00) 종료 시각 계산 — 새벽 00~05시 시작이면 당일 09:00 */
+    function computeOvernightEnd(startDate) {
+      const s = new Date(startDate);
+      const target = new Date(s.getFullYear(), s.getMonth(), s.getDate(), 9, 0, 0, 0);
+      if (s.getHours() >= 5 || target <= s) {
+        target.setDate(target.getDate() + 1);
+      }
+      return target;
+    }
+
+    function getTimelineDateBounds(offsetDays) {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, 0, 0, 0, 0);
+      const end = new Date(start.getTime() + 24 * 3600000);
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      const pad = n => String(n).padStart(2, '0');
+      return {
+        startMs: start.getTime(),
+        endMs: end.getTime(),
+        label: `${start.getFullYear()}.${pad(start.getMonth() + 1)}.${pad(start.getDate())} (${days[start.getDay()]})`
+      };
+    }
+
+    function splitNameToLines(name, width) {
+      const trimmed = String(name || '').trim();
+      const maxChars = width >= 200 ? 18 : (width >= 130 ? 12 : 9);
+      if (trimmed.length <= maxChars) return [trimmed];
+      const words = trimmed.split(/\s+/);
+      if (words.length >= 2) {
+        let line1 = words[0], i = 1;
+        while (i < words.length && (line1 + ' ' + words[i]).length <= maxChars) line1 += ' ' + words[i++];
+        const line2 = words.slice(i).join(' ');
+        if (line2) return [line1, line2.length > maxChars + 3 ? line2.slice(0, maxChars + 2) + '…' : line2];
+      }
+      return [trimmed.slice(0, maxChars), trimmed.slice(maxChars, maxChars * 2)];
+    }
+
+    function clientToSvg(svg, clientX, clientY) {
+      const rect = svg.getBoundingClientRect();
+      return { x: ((clientX - rect.left) / rect.width) * 1120, y: ((clientY - rect.top) / rect.height) * 620 };
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-lg transition-all duration-200 whitespace-nowrap ' +
+        (type === 'error' ? 'bg-red-600 text-white' : type === 'success' ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-white');
+      el.style.opacity = '1';
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.opacity = '0'; }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    // =========================================================================
+    // 3. Mock State & Zero-Collision JSON API
+    // =========================================================================
+    function initMockState() {
+      const now = new Date();
+      const addHours = (h) => new Date(now.getTime() + h * 3600000).toISOString();
+      appState.layout = DEFAULT_LAYOUT.map(x => ({ ...x }));
+      appState.layout.forEach(item => {
+        appState.equipment[item.id] = {
+          id: item.id, name: item.name,
+          broken: item.id === 'small_vac_oven',
+          issueReason: item.id === 'small_vac_oven' ? '진공 게이지 점검 중 (사용 불가)' : '',
+          issueReporter: item.id === 'small_vac_oven' ? '관리자' : ''
+        };
+        appState.sops[item.id] = { sopUrl: '', sopNotes: '' };
+      });
+      appState.reservations = [
+        { id: 'res_demo_1', eqId: 'tube_furnace_5', user: '김OO', startIso: addHours(-0.5), endIso: addHours(2.5), memo: 'O₂ gas, 500°C', status: '활성' },
+        { id: 'res_demo_2', eqId: 'tube_furnace_5', user: '이OO', startIso: addHours(3.5), endIso: addHours(6.5), memo: 'Ar purging, 700°C', status: '활성' },
+        { id: 'res_demo_3', eqId: 'tube_furnace_2', user: '최OO', startIso: addHours(1), endIso: addHours(4), memo: 'N₂ gas, 600°C', status: '활성' },
+        { id: 'res_demo_4', eqId: 'box_furnace_1', user: '정OO', startIso: addHours(-1), endIso: addHours(3), memo: 'Air 800°C 소결', status: '활성' },
+        { id: 'res_demo_5', eqId: 'glovebox_mbraun', user: '박OO', startIso: addHours(-0.2), endIso: addHours(1.8), memo: '코인셀 조립', status: '활성' },
+        { id: 'res_demo_6', eqId: 'glovebox_oven_chamber', user: '박OO', startIso: addHours(0.5), endIso: addHours(5.5), memo: '전극 진공 건조 100°C', status: '활성' }
+      ];
+    }
+
+    async function apiGetState() {
+      const res = await fetch(GAS_API_URL + '?t=' + Date.now(), { method: 'GET', credentials: 'omit', redirect: 'follow' });
+      const data = await res.json();
+      if (!data || !data.ok || !data.state) throw new Error((data && data.error) || 'API error');
+      return data.state;
+    }
+
+    async function apiPost(action, payload) {
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, payload })
+      });
+      return await res.json();
+    }
+
+    function setConnectionBadge(connected) {
+      apiConnected = connected;
+      const badge = document.getElementById('mode-badge');
+      badge.textContent = connected ? '구글 시트 연동됨' : '미리보기 모드';
+      badge.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full ' +
+        (connected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800');
+    }
+
+    // =========================================================================
+    // 4. Equipment Status Engine
+    // =========================================================================
+    function getEquipmentStatus(eqId) {
+      const eq = appState.equipment[eqId] || { broken: false, issueReason: '', issueReporter: '' };
+      const now = Date.now();
+      const activeList = appState.reservations
+        .filter(r => r.eqId === eqId && r.status === '활성')
+        .sort((a, b) => new Date(a.startIso) - new Date(b.startIso));
+      const currentRes = activeList.find(r => new Date(r.startIso).getTime() <= now && now < new Date(r.endIso).getTime());
+      const upcomingList = activeList.filter(r => new Date(r.endIso).getTime() > now);
+
+      if (eq.broken) return { code: 'err', label: '고장·점검', eq, currentRes, upcomingList };
+      if (currentRes) return { code: 'busy', label: '사용 중', eq, currentRes, upcomingList };
+      return { code: 'ok', label: '사용 가능', eq, currentRes: null, upcomingList };
+    }
+
+    // =========================================================================
+    // 5. Shell Sync (Auto Mobile vs Desktop)
+    // =========================================================================
+    function syncShellVisibility() {
+      const mob = isMobileUI();
+      document.getElementById('desktop-shell').classList.toggle('hidden', mob);
+      document.getElementById('desktop-shell').classList.toggle('flex', !mob);
+      document.getElementById('mobile-shell').classList.toggle('hidden', !mob);
+      document.getElementById('mobile-shell').classList.toggle('flex', mob);
+
+      // Show "PC 화면" return button if user clicked preview on desktop
+      const showBackPc = forceMobilePreview && window.innerWidth >= 768;
+      document.getElementById('btn-mob-to-pc').classList.toggle('hidden', !showBackPc);
+      document.getElementById('btn-mob-home-to-pc').classList.toggle('hidden', !showBackPc);
+
+      if (mob) {
+        renderMobileShell();
+      } else {
+        renderFloorplan();
+        if (currentView === 'list') renderDesktopList();
+        if (currentView === 'timeline') renderTimeline();
+        if (editMode) renderEditSidePanel();
+        else renderSidePanel();
+      }
+    }
+
+    // =========================================================================
+    // 6. Mobile Shell Renderer (안 A: 3초 퀵 체크인 + 전체 장비 목록)
+    // =========================================================================
+    function computeMobileRange() {
+      const st = getEquipmentStatus(selectedEqId);
+      if (mobStartMode === 'custom') {
+        const sv = document.getElementById('mob-in-start').value;
+        const ev = document.getElementById('mob-in-end').value;
+        if (sv && ev) return { startDate: new Date(sv), endDate: new Date(ev) };
+      }
+      let startDate = new Date();
+      startDate.setSeconds(0, 0);
+      if (mobStartMode === 'after' && st.currentRes) {
+        startDate = new Date(st.currentRes.endIso);
+      }
+      let endDate;
+      if (mobDurMode === 'overnight') {
+        endDate = computeOvernightEnd(startDate);
+      } else {
+        const hrs = parseFloat(mobDurMode) || 2;
+        endDate = new Date(startDate.getTime() + hrs * 3600000);
+      }
+      return { startDate, endDate };
+    }
+
+    function syncMobileTimePreview() {
+      const { startDate, endDate } = computeMobileRange();
+      document.getElementById('mob-time-preview').textContent = `${fmtShortTime(startDate.toISOString())} ~ ${fmtShortTime(endDate.toISOString())}`;
+      if (mobStartMode !== 'custom') {
+        document.getElementById('mob-in-start').value = toLocalInputValue(startDate);
+        document.getElementById('mob-in-end').value = toLocalInputValue(endDate);
+      }
+    }
+
+    function renderMobileShell() {
+      const isCheckin = mobileScreen === 'checkin';
+      document.getElementById('mob-screen-checkin').classList.toggle('hidden', !isCheckin);
+      document.getElementById('mob-screen-checkin').classList.toggle('flex', isCheckin);
+      document.getElementById('mob-screen-home').classList.toggle('hidden', isCheckin);
+      document.getElementById('mob-screen-home').classList.toggle('flex', !isCheckin);
+
+      if (isCheckin) renderMobileCheckin();
+      else renderMobileHome();
+    }
+
+    function renderMobileCheckin() {
+      const items = activeLayout();
+      const meta = items.find(l => l.id === selectedEqId) || items[0];
+      if (!meta) return;
+      selectedEqId = meta.id;
+      const st = getEquipmentStatus(meta.id);
+
+      // Saved user check
+      const savedName = getSavedUserName();
+      const nameInput = document.getElementById('mob-in-user');
+      if (!nameInput.value && savedName) {
+        nameInput.value = savedName;
+        document.getElementById('mob-saved-hint').classList.remove('hidden');
+      }
+      const myName = (nameInput.value || savedName).trim();
+      const isMineNow = st.code === 'busy' && myName && st.currentRes.user === myName;
+
+      // Hero Card
+      const hero = document.getElementById('mob-hero-card');
+      const pill = document.getElementById('mob-eq-pill');
+      document.getElementById('mob-eq-cat').textContent = `${meta.category} · ${meta.zone}`;
+      document.getElementById('mob-eq-name').textContent = meta.name;
+
+      if (st.code === 'ok') {
+        hero.className = 'rounded-2xl p-4 border shadow-xs flex flex-col gap-1 bg-emerald-50 border-emerald-300 text-emerald-950';
+        pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-600 text-white';
+        pill.textContent = '사용 가능';
+        document.getElementById('mob-eq-status-line').textContent = '지금 바로 사용할 수 있습니다';
+        document.getElementById('mob-eq-memo-line').textContent = st.upcomingList.length > 0
+          ? `다음 예약: ${fmtShortTime(st.upcomingList[0].startIso)} (${st.upcomingList[0].user})`
+          : '예정된 예약 없음';
+      } else if (st.code === 'busy') {
+        hero.className = 'rounded-2xl p-4 border shadow-xs flex flex-col gap-1 bg-red-50 border-red-300 text-red-950';
+        pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-red-600 text-white';
+        pill.textContent = isMineNow ? '내 사용 중' : '사용 중';
+        document.getElementById('mob-eq-status-line').textContent = `${st.currentRes.user} 사용 중 · ${fmtShortTime(st.currentRes.endIso)} 종료`;
+        document.getElementById('mob-eq-memo-line').textContent = st.currentRes.memo ? `메모: ${st.currentRes.memo}` : '메모 없음';
+      } else {
+        hero.className = 'rounded-2xl p-4 border shadow-xs flex flex-col gap-1 bg-slate-200 border-slate-400 text-slate-900';
+        pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-700 text-white';
+        pill.textContent = '고장·점검';
+        document.getElementById('mob-eq-status-line').textContent = '현재 사용 불가 상태입니다';
+        document.getElementById('mob-eq-memo-line').textContent = st.eq.issueReason || '점검 진행 중';
+      }
+
+      // Start Mode Buttons
+      const btnAfter = document.getElementById('btn-mob-start-after');
+      const btnNow = document.getElementById('btn-mob-start-now');
+      if (st.code === 'busy') {
+        btnAfter.disabled = false;
+        btnAfter.textContent = `${fmtShortTime(st.currentRes.endIso)} 직후 이어서`;
+        if (mobStartMode === 'now' && !isMineNow) mobStartMode = 'after';
+      } else {
+        btnAfter.disabled = true;
+        btnAfter.textContent = '종료 직후 이어서';
+        if (mobStartMode === 'after') mobStartMode = 'now';
+      }
+
+      btnNow.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition ' +
+        (mobStartMode === 'now' ? 'border-2 border-blue-600 bg-blue-50 text-blue-900' : 'border border-slate-300 bg-white text-slate-700');
+      btnAfter.className = 'py-2.5 px-3 rounded-xl text-xs font-bold transition disabled:opacity-40 ' +
+        (mobStartMode === 'after' ? 'border-2 border-blue-600 bg-blue-50 text-blue-900' : 'border border-slate-300 bg-white text-slate-700');
+
+      // Duration Button Highlights
+      document.querySelectorAll('.mob-dur-btn').forEach(b => {
+        const active = b.dataset.mdur === mobDurMode;
+        if (b.dataset.mdur === 'overnight') {
+          b.className = 'mob-dur-btn py-3 rounded-xl text-xs font-bold active:scale-95 transition leading-tight ' +
+            (active ? 'border-2 border-indigo-600 bg-indigo-100 text-indigo-950' : 'border border-indigo-300 bg-indigo-50 text-indigo-900');
+        } else {
+          b.className = 'mob-dur-btn py-3 rounded-xl text-sm font-bold active:scale-95 transition ' +
+            (active ? 'border-2 border-blue-600 bg-blue-50 text-blue-900' : 'border border-slate-200 bg-slate-50 text-slate-800');
+        }
+      });
+
+      syncMobileTimePreview();
+
+      // Upcoming List
+      const listEl = document.getElementById('mob-res-list');
+      listEl.replaceChildren();
+      document.getElementById('mob-res-count').textContent = `${st.upcomingList.length}건`;
+      if (st.upcomingList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs text-slate-400 text-center py-2';
+        empty.textContent = '예정된 예약이 없습니다.';
+        listEl.appendChild(empty);
+      } else {
+        const now = Date.now();
+        st.upcomingList.forEach(r => {
+          const isNow = new Date(r.startIso).getTime() <= now && now < new Date(r.endIso).getTime();
+          const row = document.createElement('div');
+          row.className = 'rounded-xl border p-3 flex items-center justify-between gap-2 ' +
+            (isNow ? 'bg-red-50/70 border-red-200' : 'bg-slate-50 border-slate-200');
+          const left = document.createElement('div');
+          left.className = 'min-w-0';
+          left.innerHTML =
+            `<div class="text-sm font-bold text-slate-900">${escapeHtml(r.user)} <span class="text-xs font-medium text-slate-500">${fmtShortTime(r.startIso)} ~ ${fmtShortTime(r.endIso)}</span></div>` +
+            (r.memo ? `<div class="text-xs text-slate-600 truncate mt-0.5">${escapeHtml(r.memo)}</div>` : '');
+          const act = document.createElement('button');
+          act.type = 'button';
+          act.className = 'text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 shrink-0';
+          act.textContent = isNow ? '종료' : '취소';
+          act.addEventListener('click', () => isNow ? handleEarlyEnd(r.id) : handleCancelReservation(r.id));
+          row.append(left, act);
+          listEl.appendChild(row);
+        });
+      }
+
+      // Context-Aware Sticky Bottom Thumb Bar
+      const ctaWrap = document.getElementById('mob-cta-wrap');
+      ctaWrap.replaceChildren();
+
+      if (st.code === 'err') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = true;
+        btn.className = 'w-full py-3.5 rounded-2xl bg-slate-400 text-white text-base font-bold';
+        btn.textContent = '고장·점검 중 (예약 불가)';
+        ctaWrap.appendChild(btn);
+      } else if (isMineNow) {
+        const extBtn = document.createElement('button');
+        extBtn.type = 'button';
+        extBtn.className = 'flex-1 py-3.5 rounded-2xl bg-blue-600 text-white text-sm font-bold active:scale-[0.98] transition';
+        extBtn.textContent = '+1시간 연장';
+        extBtn.addEventListener('click', () => handleExtendReservation(st.currentRes.id, 1));
+
+        const endBtn = document.createElement('button');
+        endBtn.type = 'button';
+        endBtn.className = 'flex-1 py-3.5 rounded-2xl bg-red-600 text-white text-sm font-bold active:scale-[0.98] transition';
+        endBtn.textContent = '사용 종료(반납)';
+        endBtn.addEventListener('click', () => handleEarlyEnd(st.currentRes.id));
+
+        ctaWrap.append(extBtn, endBtn);
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full py-3.5 rounded-2xl bg-blue-600 text-white text-base font-bold shadow-sm hover:bg-blue-700 active:scale-[0.98] transition';
+        btn.textContent = (st.code === 'busy' && mobStartMode === 'after')
+          ? `${fmtShortTime(st.currentRes.endIso)}부터 이어서 예약`
+          : '지금 사용 시작 (예약 등록)';
+        btn.addEventListener('click', handleMobileQuickBook);
+        ctaWrap.appendChild(btn);
+      }
+    }
+
+    function renderMobileHome() {
+      const items = activeLayout();
+      let ok = 0, busy = 0, err = 0;
+      items.forEach(it => {
+        const c = getEquipmentStatus(it.id).code;
+        if (c === 'ok') ok++; else if (c === 'busy') busy++; else err++;
+      });
+      document.getElementById('mob-cnt-ok').textContent = ok;
+      document.getElementById('mob-cnt-busy').textContent = busy;
+      document.getElementById('mob-cnt-err').textContent = err;
+
+      const list = document.getElementById('mob-home-list');
+      list.replaceChildren();
+      const cats = [...CATEGORY_ORDER];
+      items.forEach(it => { if (!cats.includes(it.category)) cats.push(it.category); });
+
+      cats.forEach(cat => {
+        const groupItems = items.filter(it => it.category === cat && (mobFilter === 'all' || getEquipmentStatus(it.id).code === mobFilter))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        if (groupItems.length === 0) return;
+
+        const sec = document.createElement('div');
+        sec.className = 'flex flex-col gap-2';
+        const h = document.createElement('div');
+        h.className = 'text-xs font-bold text-slate-500 px-1';
+        h.textContent = `${cat} (${groupItems.length})`;
+        sec.appendChild(h);
+
+        groupItems.forEach(meta => {
+          const st = getEquipmentStatus(meta.id);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'w-full text-left rounded-2xl border p-3.5 flex items-center justify-between gap-2 active:scale-[0.99] transition ' +
+            (st.code === 'ok' ? 'bg-white border-emerald-200' : st.code === 'busy' ? 'bg-red-50/70 border-red-200' : 'bg-slate-100 border-slate-300');
+          const sub = st.code === 'ok'
+            ? (st.upcomingList.length > 0 ? `다음 예약 ${fmtShortTime(st.upcomingList[0].startIso)}` : '지금 바로 사용 가능')
+            : st.code === 'busy'
+              ? `${st.currentRes.user} (~${fmtShortTime(st.currentRes.endIso)})${st.currentRes.memo ? ' · ' + st.currentRes.memo : ''}`
+              : (st.eq.issueReason || '고장·점검 중');
+          card.innerHTML =
+            `<div class="min-w-0"><div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(meta.name)}</div><div class="text-xs text-slate-600 truncate mt-0.5">${escapeHtml(sub)}</div></div>` +
+            `<span class="text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${st.code === 'ok' ? 'bg-emerald-100 text-emerald-800' : st.code === 'busy' ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-800'}">${st.label}</span>`;
+          card.addEventListener('click', () => {
+            selectedEqId = meta.id;
+            mobileScreen = 'checkin';
+            mobStartMode = 'now';
+            renderMobileShell();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+          sec.appendChild(card);
+        });
+        list.appendChild(sec);
+      });
+    }
+
+    async function handleMobileQuickBook() {
+      const user = document.getElementById('mob-in-user').value.trim();
+      if (!user) {
+        showToast('사용자 이름을 입력해 주세요.', 'error');
+        document.getElementById('mob-in-user').focus();
+        return;
+      }
+      setSavedUserName(user);
+      document.getElementById('in-user').value = user;
+
+      const { startDate, endDate } = computeMobileRange();
+      if (endDate <= startDate) { showToast('종료 시간은 시작 시간보다 뒤여야 합니다.', 'error'); return; }
+      const memo = document.getElementById('mob-in-memo').value.trim();
+
+      await submitReservationPayload({
+        eqId: selectedEqId,
+        user,
+        startIso: startDate.toISOString(),
+        endIso: endDate.toISOString(),
+        memo
+      });
+      document.getElementById('mob-in-memo').value = '';
+    }
+
+    // =========================================================================
+    // 7. Desktop Floorplan, List, Timeline & Side Panel
+    // =========================================================================
+    function renderFloorplan() {
+      const layer = document.getElementById('equipment-layer');
+      layer.replaceChildren();
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const items = activeLayout();
+
+      let okCount = 0, busyCount = 0, errCount = 0;
+      const summaryStrip = document.getElementById('active-summary-strip');
+      summaryStrip.replaceChildren();
+
+      items.forEach(item => {
+        const st = getEquipmentStatus(item.id);
+        if (st.code === 'ok') okCount++;
+        else if (st.code === 'busy') busyCount++;
+        else errCount++;
+
+        const g = document.createElementNS(svgNS, 'g');
+        g.setAttribute('class', 'eq-group' + (editMode ? ' is-editing' : '') + (item.id === selectedEqId ? ' is-selected' : ''));
+        g.setAttribute('tabindex', '0');
+        g.dataset.id = item.id;
+
+        const rect = document.createElementNS(svgNS, 'rect');
+        rect.setAttribute('class', 'eq-rect');
+        rect.setAttribute('x', item.x);
+        rect.setAttribute('y', item.y);
+        rect.setAttribute('width', item.w);
+        rect.setAttribute('height', item.h);
+        rect.setAttribute('rx', '8');
+
+        if (editMode) {
+          rect.setAttribute('fill', item.id === selectedEqId ? '#eff6ff' : '#fffbeb');
+          rect.setAttribute('stroke', item.id === selectedEqId ? '#2563eb' : '#d97706');
+          rect.setAttribute('stroke-width', '2');
+          rect.setAttribute('stroke-dasharray', item.id === selectedEqId ? '' : '5 3');
+        } else if (st.code === 'ok') {
+          rect.setAttribute('fill', '#dcfce7'); rect.setAttribute('stroke', '#16a34a'); rect.setAttribute('stroke-width', '2');
+        } else if (st.code === 'busy') {
+          rect.setAttribute('fill', '#fee2e2'); rect.setAttribute('stroke', '#dc2626'); rect.setAttribute('stroke-width', '2.5');
+        } else {
+          rect.setAttribute('fill', 'url(#diag-hatch)'); rect.setAttribute('stroke', '#475569'); rect.setAttribute('stroke-width', '2');
+        }
+        g.appendChild(rect);
+
+        const cx = item.x + item.w / 2;
+        const lines = splitNameToLines(item.name, item.w);
+        const isWide = item.w >= 165;
+        const nameFontSize = item.w >= 200 ? 15 : (isWide ? 13 : 11);
+
+        const startY = lines.length === 1 ? item.y + item.h * 0.4 : item.y + Math.max(20, item.h * 0.28);
+        lines.forEach((line, idx) => {
+          const t = document.createElementNS(svgNS, 'text');
+          t.setAttribute('x', cx); t.setAttribute('y', startY + idx * (isWide ? 17 : 14));
+          t.setAttribute('text-anchor', 'middle'); t.setAttribute('dominant-baseline', 'central');
+          t.setAttribute('font-size', nameFontSize); t.setAttribute('font-weight', '700');
+          t.setAttribute('fill', st.code === 'err' && !editMode ? '#334155' : '#0f172a');
+          t.setAttribute('pointer-events', 'none'); t.textContent = line;
+          g.appendChild(t);
+        });
+
+        const sub = document.createElementNS(svgNS, 'text');
+        sub.setAttribute('x', cx); sub.setAttribute('y', item.y + item.h - 13);
+        sub.setAttribute('text-anchor', 'middle'); sub.setAttribute('dominant-baseline', 'central');
+        sub.setAttribute('font-size', isWide ? 11.5 : 10); sub.setAttribute('font-weight', '600');
+        sub.setAttribute('pointer-events', 'none');
+
+        if (editMode) {
+          sub.setAttribute('fill', '#92400e'); sub.textContent = `${item.w}×${item.h}`;
+        } else if (st.code === 'ok') {
+          sub.setAttribute('fill', '#15803d');
+          sub.textContent = st.upcomingList.length > 0 ? `가능 · 다음 ${fmtShortTime(st.upcomingList[0].startIso)}` : '사용 가능';
+        } else if (st.code === 'busy') {
+          sub.setAttribute('fill', '#b91c1c');
+          const endStr = fmtShortTime(st.currentRes.endIso);
+          const endD = new Date(st.currentRes.endIso);
+          const hhmm = String(endD.getHours()).padStart(2, '0') + ':' + String(endD.getMinutes()).padStart(2, '0');
+          sub.textContent = item.w >= 200
+            ? `${st.currentRes.user} (~${endStr}) ${st.currentRes.memo ? '· ' + st.currentRes.memo : ''}`.slice(0, 32)
+            : `${st.currentRes.user} ~${hhmm}`;
+        } else {
+          sub.setAttribute('fill', '#475569'); sub.textContent = '점검·사용불가';
+        }
+        g.appendChild(sub);
+
+        if (editMode) {
+          const handle = document.createElementNS(svgNS, 'rect');
+          handle.setAttribute('class', 'resize-handle');
+          handle.setAttribute('x', item.x + item.w - 14); handle.setAttribute('y', item.y + item.h - 14);
+          handle.setAttribute('width', '14'); handle.setAttribute('height', '14'); handle.setAttribute('rx', '3');
+          handle.setAttribute('fill', '#2563eb'); handle.setAttribute('stroke', '#ffffff'); handle.setAttribute('stroke-width', '1.5');
+          handle.addEventListener('pointerdown', (e) => startDrag(e, 'resize', item.id));
+          g.appendChild(handle);
+          g.addEventListener('pointerdown', (e) => { if (!e.target.classList.contains('resize-handle')) startDrag(e, 'move', item.id); });
+        } else {
+          g.addEventListener('click', () => selectEquipment(item.id));
+          g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectEquipment(item.id); } });
+        }
+        layer.appendChild(g);
+
+        if (!editMode && (st.code === 'busy' || st.code === 'err')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = st.code === 'busy'
+            ? 'text-xs px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-900 hover:bg-red-100 transition text-left'
+            : 'text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 hover:bg-slate-200 transition text-left';
+          btn.textContent = st.code === 'busy'
+            ? `${item.name}: ${st.currentRes.user} (~${fmtShortTime(st.currentRes.endIso)})${st.currentRes.memo ? ' · ' + st.currentRes.memo : ''}`
+            : `${item.name}: 점검 중${st.eq.issueReason ? ' (' + st.eq.issueReason + ')' : ''}`;
+          btn.addEventListener('click', () => selectEquipment(item.id));
+          summaryStrip.appendChild(btn);
+        }
+      });
+
+      if (!editMode && summaryStrip.children.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg';
+        empty.textContent = '현재 모든 장비가 정상·사용 가능 상태입니다.';
+        summaryStrip.appendChild(empty);
+      }
+
+      document.getElementById('cnt-ok').textContent = okCount;
+      document.getElementById('cnt-busy').textContent = busyCount;
+      document.getElementById('cnt-err').textContent = errCount;
+    }
+
+    function renderDesktopList() {
+      const container = document.getElementById('mobile-list-body');
+      container.replaceChildren();
+      const items = activeLayout();
+      const cats = [...CATEGORY_ORDER];
+      items.forEach(it => { if (!cats.includes(it.category)) cats.push(it.category); });
+
+      cats.forEach(cat => {
+        const groupItems = items.filter(it => it.category === cat && (listFilter === 'all' || getEquipmentStatus(it.id).code === listFilter))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        if (groupItems.length === 0) return;
+
+        const sec = document.createElement('div');
+        sec.className = 'flex flex-col gap-2';
+        const header = document.createElement('div');
+        header.className = 'text-xs font-bold text-slate-500 px-1';
+        header.textContent = `${cat} (${groupItems.length})`;
+        sec.appendChild(header);
+
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-2';
+        groupItems.forEach(meta => {
+          const st = getEquipmentStatus(meta.id);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'w-full text-left rounded-xl border p-3 transition flex items-start justify-between gap-2 ' +
+            (meta.id === selectedEqId ? 'ring-2 ring-blue-500 border-blue-400 ' : '') +
+            (st.code === 'ok' ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-50'
+              : st.code === 'busy' ? 'bg-red-50/60 border-red-200 hover:bg-red-50'
+              : 'bg-slate-100 border-slate-300');
+          const detailLine = st.code === 'ok'
+            ? (st.upcomingList.length > 0 ? `다음 예약: ${fmtShortTime(st.upcomingList[0].startIso)} (${st.upcomingList[0].user})` : '지금 바로 사용 가능')
+            : st.code === 'busy'
+              ? `${st.currentRes.user} (~${fmtShortTime(st.currentRes.endIso)})${st.currentRes.memo ? ' · ' + st.currentRes.memo : ''}`
+              : (st.eq.issueReason || '고장·점검 중');
+          card.innerHTML =
+            `<div class="min-w-0"><div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(meta.name)}</div><div class="text-xs text-slate-600 mt-0.5 truncate">${escapeHtml(detailLine)}</div></div>` +
+            `<span class="text-[11px] font-semibold px-2 py-1 rounded-full shrink-0 ${st.code === 'ok' ? 'bg-emerald-100 text-emerald-800' : st.code === 'busy' ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-800'}">${st.label}</span>`;
+          card.addEventListener('click', () => selectEquipment(meta.id));
+          grid.appendChild(card);
+        });
+        sec.appendChild(grid);
+        container.appendChild(sec);
+      });
+    }
+
+    function renderTimeline() {
+      const { startMs, endMs, label } = getTimelineDateBounds(timelineDayOffset);
+      const daySpan = endMs - startMs;
+      const nowMs = Date.now();
+      const showNowLine = nowMs >= startMs && nowMs <= endMs;
+      const nowPct = ((nowMs - startMs) / daySpan) * 100;
+
+      document.getElementById('tl-date-label').textContent = label;
+      document.getElementById('btn-tl-today').className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg transition ' +
+        (timelineDayOffset === 0 ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100');
+      document.getElementById('btn-tl-tomorrow').className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg transition ' +
+        (timelineDayOffset === 1 ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100');
+
+      const body = document.getElementById('timeline-body');
+      body.replaceChildren();
+      const items = activeLayout();
+      const cats = [...CATEGORY_ORDER];
+      items.forEach(it => { if (!cats.includes(it.category)) cats.push(it.category); });
+
+      cats.forEach(cat => {
+        const groupItems = items.filter(it => it.category === cat).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        if (groupItems.length === 0) return;
+
+        const gh = document.createElement('div');
+        gh.className = 'bg-slate-100/90 px-3 py-1.5 text-[11px] font-bold text-slate-700 tracking-tight';
+        gh.textContent = `${cat} (${groupItems.length}대)`;
+        body.appendChild(gh);
+
+        groupItems.forEach(meta => {
+          const st = getEquipmentStatus(meta.id);
+          const row = document.createElement('div');
+          row.className = 'grid grid-cols-[152px_1fr] items-stretch cursor-pointer transition ' +
+            (meta.id === selectedEqId ? 'bg-blue-50/70' : 'hover:bg-slate-50');
+          row.addEventListener('click', () => selectEquipment(meta.id));
+
+          const labelCell = document.createElement('div');
+          labelCell.className = 'px-3 py-2.5 border-r border-slate-200 flex items-center gap-1.5 min-w-0';
+          const dotCls = st.code === 'ok' ? 'bg-emerald-500' : st.code === 'busy' ? 'bg-red-500' : 'bg-slate-400';
+          labelCell.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0 ${dotCls}"></span><span class="text-xs font-semibold text-slate-800 truncate">${escapeHtml(meta.name)}</span>`;
+
+          const track = document.createElement('div');
+          track.className = 'relative h-10';
+          for (let h = 3; h < 24; h += 3) {
+            const gl = document.createElement('div');
+            gl.className = 'absolute top-0 bottom-0 border-l border-slate-100 pointer-events-none';
+            gl.style.left = ((h / 24) * 100) + '%';
+            track.appendChild(gl);
+          }
+
+          if (st.code === 'err') {
+            const errBar = document.createElement('div');
+            errBar.className = 'absolute inset-y-1.5 left-1 right-1 rounded-md hatch-bg border border-slate-400 flex items-center justify-center text-[11px] font-semibold text-slate-700';
+            errBar.textContent = '점검·사용 불가' + (st.eq.issueReason ? ' (' + st.eq.issueReason + ')' : '');
+            track.appendChild(errBar);
+          } else {
+            const dayRes = appState.reservations.filter(r => r.eqId === meta.id && r.status === '활성' && new Date(r.endIso).getTime() > startMs && new Date(r.startIso).getTime() < endMs);
+            dayRes.forEach(r => {
+              const rStart = new Date(r.startIso).getTime();
+              const rEnd = new Date(r.endIso).getTime();
+              const clampedStart = Math.max(rStart, startMs);
+              const clampedEnd = Math.min(rEnd, endMs);
+              const leftPct = ((clampedStart - startMs) / daySpan) * 100;
+              const widthPct = Math.max(((clampedEnd - clampedStart) / daySpan) * 100, 1.8);
+              const isRunningNow = rStart <= nowMs && nowMs < rEnd;
+              const bar = document.createElement('div');
+              bar.className = 'absolute top-1.5 bottom-1.5 rounded-md px-1.5 flex items-center overflow-hidden text-[11px] font-semibold border shadow-xs ' +
+                (isRunningNow ? 'bg-red-100 border-red-400 text-red-900' : 'bg-blue-100 border-blue-400 text-blue-900');
+              bar.style.left = leftPct + '%'; bar.style.width = widthPct + '%';
+              bar.title = `${r.user} (${fmtShortTime(r.startIso)} ~ ${fmtShortTime(r.endIso)})${r.memo ? ' · ' + r.memo : ''}`;
+              bar.textContent = r.user + (r.memo ? ' · ' + r.memo : '');
+              track.appendChild(bar);
+            });
+          }
+
+          if (showNowLine) {
+            const nowLine = document.createElement('div');
+            nowLine.className = 'absolute top-0 bottom-0 w-0.5 bg-red-500 pointer-events-none z-10';
+            nowLine.style.left = nowPct + '%';
+            track.appendChild(nowLine);
+          }
+          row.append(labelCell, track);
+          body.appendChild(row);
+        });
+      });
+    }
+
+    function selectEquipment(eqId) {
+      selectedEqId = eqId;
+      renderFloorplan();
+      if (currentView === 'list') renderDesktopList();
+      if (currentView === 'timeline') renderTimeline();
+      if (editMode) renderEditSidePanel();
+      else renderSidePanel();
+    }
+
+    function renderSidePanel() {
+      const items = activeLayout();
+      const meta = items.find(l => l.id === selectedEqId) || items[0];
+      if (!meta) return;
+      selectedEqId = meta.id;
+      const st = getEquipmentStatus(meta.id);
+
+      const savedName = getSavedUserName();
+      if (!document.getElementById('in-user').value && savedName) {
+        document.getElementById('in-user').value = savedName;
+      }
+
+      document.getElementById('panel-eq-zone').textContent = `${meta.category} · ${meta.zone}`;
+      document.getElementById('panel-eq-name').textContent = meta.name;
+
+      const badge = document.getElementById('panel-eq-badge');
+      const box = document.getElementById('panel-status-box');
+      box.replaceChildren();
+
+      if (st.code === 'ok') {
+        badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 bg-emerald-100 text-emerald-800';
+        badge.textContent = '사용 가능';
+        box.className = 'rounded-xl p-3 text-xs flex flex-col gap-1 bg-emerald-50 border border-emerald-200 text-emerald-900';
+        const p = document.createElement('div');
+        p.className = 'font-medium';
+        p.textContent = st.upcomingList.length > 0
+          ? `지금 바로 사용 가능 · 다음 예약: ${fmtShortTime(st.upcomingList[0].startIso)} (${st.upcomingList[0].user})`
+          : '지금 바로 사용할 수 있습니다.';
+        box.appendChild(p);
+      } else if (st.code === 'busy') {
+        badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 bg-red-100 text-red-800';
+        badge.textContent = '사용 중';
+        box.className = 'rounded-xl p-3 text-xs flex flex-col gap-2 bg-red-50 border border-red-200 text-red-900';
+        const info = document.createElement('div');
+        info.innerHTML = `<div class="font-bold">${escapeHtml(st.currentRes.user)} 사용 중 (${fmtShortTime(st.currentRes.startIso)} ~ ${fmtShortTime(st.currentRes.endIso)})</div>` +
+          `<div class="text-red-700 mt-0.5">메모: ${escapeHtml(st.currentRes.memo || '없음')}</div>`;
+        box.appendChild(info);
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'flex items-center gap-1.5';
+        const extBtn = document.createElement('button');
+        extBtn.type = 'button';
+        extBtn.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-blue-300 text-blue-700 hover:bg-blue-50 transition';
+        extBtn.textContent = '+1시간 연장';
+        extBtn.addEventListener('click', () => handleExtendReservation(st.currentRes.id, 1));
+
+        const earlyBtn = document.createElement('button');
+        earlyBtn.type = 'button';
+        earlyBtn.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-red-300 text-red-700 hover:bg-red-100 transition';
+        earlyBtn.textContent = '지금 조기 종료(반납)';
+        earlyBtn.addEventListener('click', () => handleEarlyEnd(st.currentRes.id));
+
+        btnRow.append(extBtn, earlyBtn);
+        box.appendChild(btnRow);
+      } else {
+        badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-full shrink-0 bg-slate-200 text-slate-800';
+        badge.textContent = '고장·점검 중';
+        box.className = 'rounded-xl p-3 text-xs flex flex-col gap-1 bg-slate-100 border border-slate-300 text-slate-800';
+        box.innerHTML = `<div class="font-bold">현재 사용 불가 상태입니다.</div><div>사유: ${escapeHtml(st.eq.issueReason || '점검 중')} ${st.eq.issueReporter ? '(' + escapeHtml(st.eq.issueReporter) + ')' : ''}</div>`;
+      }
+
+      const submitBtn = document.getElementById('btn-submit-booking');
+      submitBtn.disabled = st.code === 'err';
+      submitBtn.textContent = st.code === 'err' ? '고장·점검 중 (예약 불가)' : '예약 등록하기';
+
+      const listEl = document.getElementById('res-list');
+      listEl.replaceChildren();
+      document.getElementById('res-count-label').textContent = `${st.upcomingList.length}건`;
+      if (st.upcomingList.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs text-slate-400 bg-slate-50 rounded-xl p-3 text-center';
+        empty.textContent = '예정된 예약이 없습니다.';
+        listEl.appendChild(empty);
+      } else {
+        const now = Date.now();
+        st.upcomingList.forEach(r => {
+          const isNow = new Date(r.startIso).getTime() <= now && now < new Date(r.endIso).getTime();
+          const row = document.createElement('div');
+          row.className = 'rounded-xl border p-2.5 flex items-start justify-between gap-2 ' + (isNow ? 'bg-red-50/70 border-red-200' : 'bg-white border-slate-200');
+          const left = document.createElement('div');
+          left.className = 'min-w-0';
+          left.innerHTML =
+            `<div class="flex items-center gap-1.5 flex-wrap"><span class="text-xs font-bold text-slate-900">${escapeHtml(r.user)}</span>` +
+            `<span class="text-[11px] font-medium px-1.5 py-0.5 rounded ${isNow ? 'bg-red-100 text-red-700' : 'bg-blue-50 text-blue-700'}">${isNow ? '진행 중' : '예약됨'}</span></div>` +
+            `<div class="text-[11px] text-slate-600 mt-0.5 tabular-nums">${fmtShortTime(r.startIso)} ~ ${fmtShortTime(r.endIso)}</div>` +
+            (r.memo ? `<div class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtml(r.memo)}</div>` : '');
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'text-xs font-medium text-slate-500 hover:text-red-600 px-2 py-1 rounded-md hover:bg-red-50 shrink-0 transition';
+          cancelBtn.textContent = isNow ? '종료' : '취소';
+          cancelBtn.addEventListener('click', () => isNow ? handleEarlyEnd(r.id) : handleCancelReservation(r.id));
+          row.append(left, cancelBtn);
+          listEl.appendChild(row);
+        });
+      }
+
+      draftBroken = !!st.eq.broken;
+      syncIssueButtons();
+      document.getElementById('in-issue-reporter').value = st.eq.issueReporter || '';
+      document.getElementById('in-issue-reason').value = st.eq.issueReason || '';
+
+      const sop = appState.sops[meta.id] || { sopUrl: '', sopNotes: '' };
+      document.getElementById('sop-content').textContent = sop.sopNotes || '등록된 SOP 문서가 아직 없습니다. 추후 구글 시트의 [SOP문서] 탭에 내용을 입력해 주세요.';
+      const sopLink = document.getElementById('sop-link');
+      if (sop.sopUrl) { sopLink.href = sop.sopUrl; sopLink.classList.remove('hidden'); }
+      else sopLink.classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 8. QR Generator, Drag/Resize & Shared Mutations
+    // =========================================================================
+    function makeQrSvg(urlText) {
+      if (typeof qrcode !== 'function') return '<div class="text-[10px] text-slate-400 p-4">QR 로딩 중</div>';
+      const qr = qrcode(0, 'M');
+      qr.addData(urlText); qr.make();
+      return qr.createSvgTag({ scalable: true, margin: 2 });
+    }
+
+    function renderQrCards() {
+      const area = document.getElementById('qr-print-area');
+      area.replaceChildren();
+      let baseUrl = document.getElementById('qr-base-url').value.trim();
+      if (!baseUrl) {
+        baseUrl = (location.protocol === 'https:' || location.protocol === 'http:') ? (location.origin + location.pathname) : 'https://your-eml-lab.netlify.app/';
+        document.getElementById('qr-base-url').value = baseUrl;
+      }
+      const cleanBase = baseUrl.split('?')[0];
+      const entries = [{ title: 'EML 전체 현황판', sub: '실험실 문·게시판 부착용', url: cleanBase }];
+      activeLayout().forEach(it => entries.push({ title: it.name, sub: `${it.category} · ${it.zone}`, url: `${cleanBase}?eq=${encodeURIComponent(it.id)}` }));
+
+      entries.forEach(ent => {
+        const card = document.createElement('div');
+        card.className = 'rounded-xl border border-slate-300 bg-white p-3 flex flex-col items-center text-center gap-1.5 break-inside-avoid';
+        const svgWrap = document.createElement('div');
+        svgWrap.className = 'qr-svg-wrap w-28 h-28';
+        svgWrap.innerHTML = makeQrSvg(ent.url);
+        const title = document.createElement('div');
+        title.className = 'text-xs font-bold text-slate-900 leading-tight mt-1';
+        title.textContent = ent.title;
+        const sub = document.createElement('div');
+        sub.className = 'text-[10px] text-slate-500';
+        sub.textContent = ent.sub;
+        card.append(svgWrap, title, sub);
+        area.appendChild(card);
+      });
+    }
+
+    function startDrag(e, type, eqId) {
+      e.preventDefault();
+      const svg = document.getElementById('lab-svg');
+      const pt = clientToSvg(svg, e.clientX, e.clientY);
+      const item = draftLayout.find(it => it.id === eqId);
+      if (!item) return;
+      selectedEqId = eqId;
+      document.getElementById('delete-confirm-box').classList.add('hidden');
+      dragAction = { type, id: eqId, startSvgX: pt.x, startSvgY: pt.y, origX: item.x, origY: item.y, origW: item.w, origH: item.h };
+      renderFloorplan(); renderEditSidePanel();
+    }
+
+    window.addEventListener('pointermove', (e) => {
+      if (!dragAction || !editMode) return;
+      const svg = document.getElementById('lab-svg');
+      const pt = clientToSvg(svg, e.clientX, e.clientY);
+      const item = draftLayout.find(it => it.id === dragAction.id);
+      if (!item) return;
+      const dx = pt.x - dragAction.startSvgX, dy = pt.y - dragAction.startSvgY;
+      const snap = (v) => Math.round(v / 4) * 4;
+      if (dragAction.type === 'move') {
+        item.x = Math.max(8, Math.min(1112 - item.w, snap(dragAction.origX + dx)));
+        item.y = Math.max(8, Math.min(612 - item.h, snap(dragAction.origY + dy)));
+      } else {
+        item.w = Math.max(64, Math.min(420, Math.min(1112 - item.x, snap(dragAction.origW + dx))));
+        item.h = Math.max(56, Math.min(260, Math.min(612 - item.y, snap(dragAction.origH + dy))));
+      }
+      renderFloorplan(); syncEditCoords();
+    });
+    window.addEventListener('pointerup', () => { dragAction = null; });
+
+    function renderEditSidePanel() {
+      const item = draftLayout.find(it => it.id === selectedEqId) || draftLayout[0];
+      if (!item) return;
+      selectedEqId = item.id;
+      document.getElementById('edit-panel-heading').textContent = item.name;
+      document.getElementById('ed-name').value = item.name;
+      document.getElementById('ed-category').value = CATEGORY_ORDER.includes(item.category) ? item.category : '기타 장비';
+      document.getElementById('ed-zone').value = item.zone || '';
+      syncEditCoords();
+    }
+
+    function syncEditCoords() {
+      const item = draftLayout.find(it => it.id === selectedEqId);
+      if (!item) return;
+      document.getElementById('ed-x').value = item.x; document.getElementById('ed-y').value = item.y;
+      document.getElementById('ed-w').value = item.w; document.getElementById('ed-h').value = item.h;
+    }
+
+    function enterEditMode() {
+      editMode = true;
+      draftLayout = appState.layout.map(item => ({ ...item }));
+      setMainView('map');
+      document.getElementById('edit-toolbar').classList.remove('hidden'); document.getElementById('edit-toolbar').classList.add('flex');
+      document.getElementById('edit-grid-bg').classList.remove('hidden');
+      document.getElementById('normal-side-panel').classList.add('hidden');
+      document.getElementById('edit-side-panel').classList.remove('hidden'); document.getElementById('edit-side-panel').classList.add('flex');
+      document.getElementById('btn-toggle-edit').textContent = '편집 중...';
+      document.getElementById('delete-confirm-box').classList.add('hidden');
+      renderFloorplan(); renderEditSidePanel();
+    }
+
+    function exitEditMode() {
+      editMode = false; dragAction = null;
+      document.getElementById('edit-toolbar').classList.add('hidden'); document.getElementById('edit-toolbar').classList.remove('flex');
+      document.getElementById('edit-grid-bg').classList.add('hidden');
+      document.getElementById('normal-side-panel').classList.remove('hidden');
+      document.getElementById('edit-side-panel').classList.add('hidden'); document.getElementById('edit-side-panel').classList.remove('flex');
+      document.getElementById('btn-toggle-edit').textContent = '배치 편집';
+      syncShellVisibility();
+    }
+
+    function setMainView(view) {
+      currentView = view;
+      ['map', 'list', 'timeline'].forEach(v => {
+        const el = document.getElementById('view-' + v);
+        const btn = document.getElementById('btn-view-' + v);
+        const active = v === view;
+        el.classList.toggle('hidden', !active);
+        if (v !== 'map') el.classList.toggle('flex', active);
+        btn.className = 'text-xs font-semibold px-3.5 py-1.5 rounded-lg transition ' +
+          (active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900');
+      });
+      if (view === 'list') renderDesktopList();
+      if (view === 'timeline') renderTimeline();
+    }
+
+    function applyServerState(data) {
+      if (data && data.equipment) {
+        appState = {
+          layout: (data.layout && data.layout.length > 0) ? data.layout : DEFAULT_LAYOUT.map(x => ({ ...x })),
+          equipment: data.equipment,
+          reservations: data.reservations || [],
+          sops: data.sops || {}
+        };
+      }
+      document.getElementById('last-sync-text').textContent = '동기화: ' + fmtShortTime(new Date().toISOString());
+      if (!editMode) syncShellVisibility();
+    }
+
+    async function loadState(isInitial = false) {
+      if (editMode) return;
+      try {
+        const state = await apiGetState();
+        setConnectionBadge(true);
+        applyServerState(state);
+      } catch (err) {
+        if (isInitial) { initMockState(); setConnectionBadge(false); }
+        applyServerState(appState);
+      }
+    }
+
+    async function submitReservationPayload(payload) {
+      if (apiConnected) {
+        showToast('구글 시트에 저장 중...', 'info');
+        try {
+          const res = await apiPost('addReservation', payload);
+          if (!res.ok) { showToast(res.error || '예약 실패', 'error'); return; }
+          applyServerState(res.state);
+          showToast('예약이 등록되었습니다.', 'success');
+        } catch (err) { showToast('저장 오류: ' + err.message, 'error'); }
+      } else {
+        const overlap = appState.reservations.some(r =>
+          r.eqId === payload.eqId && r.status === '활성' &&
+          new Date(payload.startIso) < new Date(r.endIso) && new Date(payload.endIso) > new Date(r.startIso)
+        );
+        if (overlap) { showToast('해당 시간대에 이미 다른 예약이 있습니다.', 'error'); return; }
+        appState.reservations.push({ id: 'res_' + Date.now(), ...payload, status: '활성' });
+        applyServerState(appState);
+        showToast('예약이 등록되었습니다.', 'success');
+      }
+    }
+
+    async function handleExtendReservation(resId, addHours) {
+      if (apiConnected) {
+        try {
+          const res = await apiPost('extendReservation', { resId, addHours });
+          if (!res.ok) { showToast(res.error || '연장 불가', 'error'); return; }
+          applyServerState(res.state);
+          showToast(`+${addHours}시간 연장되었습니다.`, 'success');
+        } catch (err) { showToast('오류: ' + err.message, 'error'); }
+      } else {
+        const target = appState.reservations.find(r => r.id === resId);
+        if (!target) return;
+        const oldEnd = new Date(target.endIso).getTime();
+        const newEnd = oldEnd + addHours * 3600000;
+        const overlap = appState.reservations.some(r =>
+          r.id !== resId && r.eqId === target.eqId && r.status === '활성' &&
+          oldEnd < new Date(r.endIso).getTime() && newEnd > new Date(r.startIso).getTime()
+        );
+        if (overlap) { showToast('다음 예약과 시간이 겹쳐 연장할 수 없습니다.', 'error'); return; }
+        target.endIso = new Date(newEnd).toISOString();
+        applyServerState(appState);
+        showToast(`+${addHours}시간 연장되었습니다.`, 'success');
+      }
+    }
+
+    async function handleEarlyEnd(resId) {
+      if (apiConnected) {
+        try {
+          const res = await apiPost('endReservationEarly', { resId });
+          applyServerState(res.state);
+          showToast('사용 종료(반납) 처리되었습니다.', 'success');
+        } catch (err) { showToast('오류: ' + err.message, 'error'); }
+      } else {
+        const target = appState.reservations.find(r => r.id === resId);
+        if (target) { target.endIso = new Date().toISOString(); target.status = '조기종료'; }
+        applyServerState(appState);
+        showToast('사용 종료(반납) 처리되었습니다.', 'success');
+      }
+    }
+
+    async function handleCancelReservation(resId) {
+      if (apiConnected) {
+        try {
+          const res = await apiPost('cancelReservation', { resId });
+          applyServerState(res.state);
+          showToast('예약이 취소되었습니다.', 'success');
+        } catch (err) { showToast('오류: ' + err.message, 'error'); }
+      } else {
+        const target = appState.reservations.find(r => r.id === resId);
+        if (target) target.status = '취소';
+        applyServerState(appState);
+        showToast('예약이 취소되었습니다.', 'success');
+      }
+    }
+
+    async function saveIssuePayload(payload) {
+      if (apiConnected) {
+        try {
+          const res = await apiPost('updateEquipmentIssue', payload);
+          applyServerState(res.state);
+          showToast('장비 상태가 저장되었습니다.', 'success');
+        } catch (err) { showToast('오류: ' + err.message, 'error'); }
+      } else {
+        appState.equipment[payload.eqId] = { ...appState.equipment[payload.eqId], ...payload };
+        applyServerState(appState);
+        showToast('장비 상태가 저장되었습니다.', 'success');
+      }
+    }
+
+    async function handleSaveLayout() {
+      if (apiConnected) {
+        showToast('구글 시트에 배치를 저장 중...', 'info');
+        try {
+          const res = await apiPost('saveLayout', { items: draftLayout });
+          if (!res.ok) { showToast(res.error || '저장 실패', 'error'); return; }
+          applyServerState(res.state);
+          exitEditMode();
+          showToast('배치가 구글 시트에 저장되었습니다.', 'success');
+        } catch (err) { showToast('저장 오류: ' + err.message, 'error'); }
+      } else {
+        appState.layout = draftLayout.map(it => ({ ...it }));
+        appState.layout.forEach(it => {
+          if (!appState.equipment[it.id]) appState.equipment[it.id] = { id: it.id, name: it.name, broken: false, issueReason: '', issueReporter: '' };
+          else appState.equipment[it.id].name = it.name;
+          if (!appState.sops[it.id]) appState.sops[it.id] = { sopUrl: '', sopNotes: '' };
+        });
+        exitEditMode();
+        showToast('배치가 저장되었습니다.', 'success');
+      }
+    }
+
+    // =========================================================================
+    // 9. Wire Events & Boot
+    // =========================================================================
+    function syncIssueButtons() {
+      document.getElementById('btn-state-normal').className = 'py-2 rounded-lg text-xs font-semibold border transition ' +
+        (!draftBroken ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300');
+      document.getElementById('btn-state-broken').className = 'py-2 rounded-lg text-xs font-semibold border transition ' +
+        (draftBroken ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-600 border-slate-300');
+    }
+
+    function syncMobDrawerIssueButtons() {
+      document.getElementById('btn-mob-norm').className = 'py-2.5 rounded-xl text-xs font-bold border transition ' +
+        (!mobDraftBroken ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300');
+      document.getElementById('btn-mob-brk').className = 'py-2.5 rounded-xl text-xs font-bold border transition ' +
+        (mobDraftBroken ? 'bg-red-600 text-white border-red-600' : 'bg-white text-slate-600 border-slate-300');
+    }
+
+    function syncEndFromDuration() {
+      const sv = document.getElementById('in-start').value;
+      const hrs = parseFloat(document.getElementById('in-duration').value);
+      if (!sv || isNaN(hrs) || hrs <= 0) return;
+      document.getElementById('in-end').value = toLocalInputValue(new Date(new Date(sv).getTime() + hrs * 3600000));
+    }
+    function syncDurationFromEnd() {
+      const sv = document.getElementById('in-start').value, ev = document.getElementById('in-end').value;
+      if (!sv || !ev) return;
+      const diff = (new Date(ev) - new Date(sv)) / 3600000;
+      if (diff > 0) document.getElementById('in-duration').value = Math.round(diff * 10) / 10;
+    }
+    function resetBookingTimes() {
+      const now = new Date(); now.setSeconds(0, 0);
+      document.getElementById('in-start').value = toLocalInputValue(now);
+      document.getElementById('in-duration').value = 2;
+      syncEndFromDuration();
+    }
+
+    // Desktop Header & Mobile Preview Toggle
+    document.getElementById('btn-preview-mobile').addEventListener('click', () => {
+      forceMobilePreview = true;
+      mobileScreen = 'checkin';
+      syncShellVisibility();
+    });
+    document.getElementById('btn-mob-to-pc').addEventListener('click', () => { forceMobilePreview = false; syncShellVisibility(); });
+    document.getElementById('btn-mob-home-to-pc').addEventListener('click', () => { forceMobilePreview = false; syncShellVisibility(); });
+
+    // Mobile Navigation & Controls
+    document.getElementById('btn-mob-back').addEventListener('click', () => { mobileScreen = 'home'; renderMobileShell(); });
+    document.getElementById('btn-mob-home-refresh').addEventListener('click', () => { loadState(false); showToast('최신 상태로 새로고침했습니다.'); });
+
+    document.getElementById('mob-in-user').addEventListener('input', (e) => {
+      setSavedUserName(e.target.value);
+      renderMobileCheckin();
+    });
+
+    document.getElementById('btn-mob-start-now').addEventListener('click', () => {
+      mobStartMode = 'now';
+      document.getElementById('mob-custom-time-box').classList.add('hidden');
+      renderMobileCheckin();
+    });
+    document.getElementById('btn-mob-start-after').addEventListener('click', () => {
+      mobStartMode = 'after';
+      document.getElementById('mob-custom-time-box').classList.add('hidden');
+      renderMobileCheckin();
+    });
+    document.getElementById('btn-mob-custom-time').addEventListener('click', () => {
+      const box = document.getElementById('mob-custom-time-box');
+      const opening = box.classList.contains('hidden');
+      box.classList.toggle('hidden');
+      if (opening) mobStartMode = 'custom';
+      else mobStartMode = 'now';
+      syncMobileTimePreview();
+    });
+    document.getElementById('mob-in-start').addEventListener('change', () => { mobStartMode = 'custom'; syncMobileTimePreview(); });
+    document.getElementById('mob-in-end').addEventListener('change', () => { mobStartMode = 'custom'; syncMobileTimePreview(); });
+
+    document.querySelectorAll('.mob-dur-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        mobDurMode = b.dataset.mdur;
+        if (mobStartMode === 'custom') mobStartMode = 'now';
+        renderMobileCheckin();
+      });
+    });
+
+    document.querySelectorAll('.mob-tag-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const inp = document.getElementById('mob-in-memo');
+        const tag = chip.dataset.tag;
+        const parts = inp.value.split(',').map(s => s.trim()).filter(Boolean);
+        const idx = parts.indexOf(tag);
+        if (idx >= 0) parts.splice(idx, 1);
+        else parts.push(tag);
+        inp.value = parts.join(', ');
+      });
+    });
+
+    document.querySelectorAll('.mob-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        mobFilter = btn.dataset.mfilter;
+        document.querySelectorAll('.mob-filter-btn').forEach(b => {
+          const active = b.dataset.mfilter === mobFilter;
+          b.className = 'mob-filter-btn shrink-0 text-xs font-bold px-3.5 py-2 rounded-full ' +
+            (active ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700');
+        });
+        renderMobileHome();
+      });
+    });
+
+    // Mobile Issue / SOP Drawer
+    function openMobDrawer(mode) {
+      const drawer = document.getElementById('mob-drawer');
+      drawer.classList.remove('hidden'); drawer.classList.add('flex');
+      const isIssue = mode === 'issue';
+      document.getElementById('mob-drawer-title').textContent = isIssue ? '고장·점검 상태 설정' : '장비 SOP 및 매뉴얼';
+      document.getElementById('mob-drawer-issue').classList.toggle('hidden', !isIssue);
+      document.getElementById('mob-drawer-issue').classList.toggle('flex', isIssue);
+      document.getElementById('mob-drawer-sop').classList.toggle('hidden', isIssue);
+      document.getElementById('mob-drawer-sop').classList.toggle('flex', !isIssue);
+
+      const st = getEquipmentStatus(selectedEqId);
+      if (isIssue) {
+        mobDraftBroken = !!st.eq.broken;
+        syncMobDrawerIssueButtons();
+        document.getElementById('mob-ed-reporter').value = st.eq.issueReporter || getSavedUserName();
+        document.getElementById('mob-ed-reason').value = st.eq.issueReason || '';
+      } else {
+        const sop = appState.sops[selectedEqId] || { sopUrl: '', sopNotes: '' };
+        document.getElementById('mob-sop-text').textContent = sop.sopNotes || '등록된 SOP 문서가 아직 없습니다. 추후 구글 시트의 [SOP문서] 탭에 내용을 입력해 주세요.';
+        const link = document.getElementById('mob-sop-link');
+        if (sop.sopUrl) { link.href = sop.sopUrl; link.classList.remove('hidden'); }
+        else link.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-mob-issue').addEventListener('click', () => openMobDrawer('issue'));
+    document.getElementById('btn-mob-sop').addEventListener('click', () => openMobDrawer('sop'));
+    document.getElementById('btn-close-mob-drawer').addEventListener('click', () => {
+      document.getElementById('mob-drawer').classList.add('hidden');
+      document.getElementById('mob-drawer').classList.remove('flex');
+    });
+    document.getElementById('btn-mob-norm').addEventListener('click', () => { mobDraftBroken = false; syncMobDrawerIssueButtons(); });
+    document.getElementById('btn-mob-brk').addEventListener('click', () => { mobDraftBroken = true; syncMobDrawerIssueButtons(); });
+    document.getElementById('btn-mob-save-issue').addEventListener('click', async () => {
+      await saveIssuePayload({
+        eqId: selectedEqId,
+        broken: mobDraftBroken,
+        issueReporter: document.getElementById('mob-ed-reporter').value.trim(),
+        issueReason: document.getElementById('mob-ed-reason').value.trim()
+      });
+      document.getElementById('mob-drawer').classList.add('hidden');
+      document.getElementById('mob-drawer').classList.remove('flex');
+    });
+
+    // Desktop Events
+    document.getElementById('btn-open-qr').addEventListener('click', () => {
+      const m = document.getElementById('qr-modal'); m.classList.remove('hidden'); m.classList.add('flex'); renderQrCards();
+    });
+    document.getElementById('btn-close-qr').addEventListener('click', () => {
+      const m = document.getElementById('qr-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+    });
+    document.getElementById('btn-regen-qr').addEventListener('click', renderQrCards);
+    document.getElementById('btn-print-qr').addEventListener('click', () => window.print());
+
+    document.getElementById('btn-toggle-edit').addEventListener('click', () => { if (editMode) exitEditMode(); else enterEditMode(); });
+    document.getElementById('btn-add-eq').addEventListener('click', () => {
+      const newId = 'eq_' + Date.now();
+      draftLayout.push({ id: newId, name: '새 장비', category: '기타 장비', zone: '실험실', x: 960, y: 516, w: 132, h: 86 });
+      selectedEqId = newId; renderFloorplan(); renderEditSidePanel();
+      document.getElementById('ed-name').focus(); document.getElementById('ed-name').select();
+      showToast('새 장비가 추가되었습니다. 드래그해 배치 후 [배치 저장]을 눌러주세요.');
+    });
+    document.getElementById('btn-cancel-edit').addEventListener('click', exitEditMode);
+    document.getElementById('btn-save-layout').addEventListener('click', handleSaveLayout);
+
+    document.getElementById('ed-name').addEventListener('input', (e) => {
+      const it = draftLayout.find(x => x.id === selectedEqId);
+      if (!it) return; it.name = e.target.value;
+      document.getElementById('edit-panel-heading').textContent = it.name || '새 장비';
+      renderFloorplan();
+    });
+    document.getElementById('ed-category').addEventListener('change', (e) => { const it = draftLayout.find(x => x.id === selectedEqId); if (it) it.category = e.target.value; });
+    document.getElementById('ed-zone').addEventListener('input', (e) => { const it = draftLayout.find(x => x.id === selectedEqId); if (it) it.zone = e.target.value; });
+    ['x', 'y', 'w', 'h'].forEach(prop => {
+      document.getElementById('ed-' + prop).addEventListener('input', (e) => {
+        const it = draftLayout.find(x => x.id === selectedEqId), val = parseInt(e.target.value, 10);
+        if (!it || isNaN(val)) return;
+        if (prop === 'w') it.w = Math.max(60, Math.min(420, val));
+        else if (prop === 'h') it.h = Math.max(54, Math.min(260, val));
+        else if (prop === 'x') it.x = Math.max(0, Math.min(1112 - it.w, val));
+        else if (prop === 'y') it.y = Math.max(0, Math.min(612 - it.h, val));
+        renderFloorplan();
+      });
+    });
+
+    document.getElementById('btn-ask-delete').addEventListener('click', () => document.getElementById('delete-confirm-box').classList.remove('hidden'));
+    document.getElementById('btn-cancel-delete').addEventListener('click', () => document.getElementById('delete-confirm-box').classList.add('hidden'));
+    document.getElementById('btn-confirm-delete').addEventListener('click', () => {
+      if (draftLayout.length <= 1) { showToast('최소 1개 이상의 장비가 남아 있어야 합니다.', 'error'); return; }
+      draftLayout = draftLayout.filter(it => it.id !== selectedEqId);
+      selectedEqId = draftLayout[0].id;
+      document.getElementById('delete-confirm-box').classList.add('hidden');
+      renderFloorplan(); renderEditSidePanel();
+      showToast('장비가 제거되었습니다. [배치 저장]을 눌러 확정하세요.');
+    });
+
+    document.getElementById('btn-view-map').addEventListener('click', () => setMainView('map'));
+    document.getElementById('btn-view-list').addEventListener('click', () => { if (editMode) return; setMainView('list'); });
+    document.getElementById('btn-view-timeline').addEventListener('click', () => { if (editMode) return; setMainView('timeline'); });
+
+    document.querySelectorAll('.list-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        listFilter = btn.dataset.filter;
+        document.querySelectorAll('.list-filter-btn').forEach(b => {
+          const active = b.dataset.filter === listFilter;
+          b.className = 'list-filter-btn text-xs font-semibold px-3 py-1.5 rounded-full transition ' +
+            (active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200');
+        });
+        renderDesktopList();
+      });
+    });
+
+    document.getElementById('btn-tl-prev').addEventListener('click', () => { timelineDayOffset--; renderTimeline(); });
+    document.getElementById('btn-tl-today').addEventListener('click', () => { timelineDayOffset = 0; renderTimeline(); });
+    document.getElementById('btn-tl-tomorrow').addEventListener('click', () => { timelineDayOffset = 1; renderTimeline(); });
+    document.getElementById('btn-tl-next').addEventListener('click', () => { timelineDayOffset++; renderTimeline(); });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === currentTab;
+          b.className = 'tab-btn text-xs font-semibold py-2 rounded-lg transition ' +
+            (active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900');
+        });
+        ['reserve', 'issue', 'sop'].forEach(t => {
+          const el = document.getElementById('tab-' + t);
+          el.classList.toggle('hidden', t !== currentTab);
+          el.classList.toggle('flex', t === currentTab);
+        });
+      });
+    });
+
+    document.querySelectorAll('.dur-chip').forEach(chip => {
+      chip.addEventListener('click', () => { document.getElementById('in-duration').value = chip.dataset.dur; syncEndFromDuration(); });
+    });
+    document.getElementById('btn-desk-overnight').addEventListener('click', () => {
+      const sv = document.getElementById('in-start').value;
+      const startD = sv ? new Date(sv) : new Date();
+      const endD = computeOvernightEnd(startD);
+      document.getElementById('in-end').value = toLocalInputValue(endD);
+      syncDurationFromEnd();
+    });
+
+    document.getElementById('in-start').addEventListener('change', syncEndFromDuration);
+    document.getElementById('in-duration').addEventListener('input', syncEndFromDuration);
+    document.getElementById('in-end').addEventListener('change', syncDurationFromEnd);
+
+    document.getElementById('booking-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = document.getElementById('in-user').value.trim();
+      const sv = document.getElementById('in-start').value, ev = document.getElementById('in-end').value;
+      const memo = document.getElementById('in-memo').value.trim();
+      if (!user || !sv || !ev) { showToast('사용자, 시작 시간, 종료 시간을 모두 입력해 주세요.', 'error'); return; }
+      const startIso = new Date(sv).toISOString(), endIso = new Date(ev).toISOString();
+      if (new Date(endIso) <= new Date(startIso)) { showToast('종료 시간은 시작 시간보다 뒤여야 합니다.', 'error'); return; }
+      setSavedUserName(user);
+      await submitReservationPayload({ eqId: selectedEqId, user, startIso, endIso, memo });
+      document.getElementById('in-memo').value = '';
+    });
+
+    document.getElementById('btn-state-normal').addEventListener('click', () => { draftBroken = false; syncIssueButtons(); });
+    document.getElementById('btn-state-broken').addEventListener('click', () => { draftBroken = true; syncIssueButtons(); });
+    document.getElementById('btn-save-issue').addEventListener('click', () => saveIssuePayload({
+      eqId: selectedEqId,
+      broken: draftBroken,
+      issueReporter: document.getElementById('in-issue-reporter').value.trim(),
+      issueReason: document.getElementById('in-issue-reason').value.trim()
+    }));
+
+    document.getElementById('btn-refresh').addEventListener('click', () => {
+      if (editMode) { showToast('편집을 저장하거나 취소한 뒤 새로고침하세요.'); return; }
+      loadState(false); showToast('최신 상태로 새로고침했습니다.');
+    });
+
+    window.addEventListener('resize', syncShellVisibility);
+
+    // Boot: check QR deep-link (?eq=...)
+    const params = new URLSearchParams(window.location.search);
+    const qrEq = params.get('eq');
+    if (qrEq) {
+      selectedEqId = qrEq;
+      mobileScreen = 'checkin';
+    } else {
+      mobileScreen = 'home';
+    }
+
+    resetBookingTimes();
+    loadState(true);
+
+    function tickClock() { document.getElementById('live-clock').textContent = fmtClock(new Date()); }
+    tickClock();
+    setInterval(tickClock, 1000);
+    setInterval(() => loadState(false), 30000);
+  </script>
+</body>
+</html>

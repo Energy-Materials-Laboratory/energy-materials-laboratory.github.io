@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Fragment } from "react";
 import site from "../../content/site.json";
 import { assetPath } from "../../lib/paths";
+import EquipmentGate from "./EquipmentGate";
 
 type NavItem = {
   label: string;
@@ -22,7 +23,7 @@ export default function Header() {
     <>
       <div className="institution-bar">
         <div className="site-width institution-inner">
-          <span>{site.institution.university}</span>
+          <EquipmentGate>{site.institution.university}</EquipmentGate>
           <span className="institution-divider" aria-hidden="true" />
           <span>{site.institution.department}</span>
         </div>
