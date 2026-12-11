@@ -3427,3 +3427,15 @@ summary:focus-visible {
   padding-top: 23px;
   border-top: 1px solid var(--ink);
 }
+
+/* Equipment board easter egg (institution bar, 2 clicks) */
+.equipment-gate-trigger { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.equipment-gate-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; background: rgba(16, 23, 31, 0.55); }
+.equipment-gate { width: min(100%, 320px); display: flex; flex-direction: column; gap: 12px; padding: 24px; border-radius: 14px; background: #fff; box-shadow: 0 20px 50px rgba(16, 23, 31, 0.25); letter-spacing: 0; }
+.equipment-gate-title { margin: 0; color: #10171f; font-size: 16px; font-weight: 700; }
+.equipment-gate input { width: 100%; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; font-size: 16px; }
+.equipment-gate input[aria-invalid="true"] { border-color: #dc2626; }
+.equipment-gate-error { margin: -4px 0 0; color: #dc2626; font-size: 13px; }
+.equipment-gate-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.equipment-gate-actions button { padding: 8px 14px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.equipment-gate-actions button.primary { border-color: #10171f; background: #10171f; color: #fff; }
